@@ -1,0 +1,117 @@
+/* EcoPulse tests. Run with: node --test tests/*.test.cjs */
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+function setup() {
+  const elements = new Map();
+  class Element {
+    constructor() {this.isConnected = true;this.innerHTML="";}
+    attachShadow() {this.shadowRoot = {innerHTML:""};}
+    querySelectorAll() {return [];}
+    dispatchEvent() {}
+  }
+  const context = {
+    HTMLElement: Element,
+    customElements: {get: (name) => elements.get(name), define: (name, value) => elements.set(name,value)},
+    window: {customCards: []},
+    Intl,
+  };
+  const src = fs.readFileSync(path.join(__dirname, "..", "ecopulse-card.js"),"utf8");
+  vm.runInNewContext(src, context, {filename: "ecopulse-card.js", timeout: 5000});
+  return {Card: elements.get("ecopulse-card"),Editor:elements.get("ecopulse-card-editor"),customCards:context.window.customCards};
+}
+const base = {
+  type: "custom:ecopulse-card",
+  language: "da",
+  width: 760,
+  height: 420,
+  entities: {pv:{entity:"sensor.pv"},grid:{entity:"sensor.grid",invert_state_values:true},
+    battery:[{entity:"sensor.batt"}],home:{entity:"sensor.home"}},
+  sensors: {battery_soc:"sensor.soc",price:"sensor.price",grid_status:"sensor.status"}
+};
+function render(Card, config=base, states={}) {
+  const card=new Card();card.setConfig(config);
+  card.hass={states:Object.fromEntries(Object.entries(states).map(([id,state])=>[id,{state:String(state)}]))};
+  return card.shadowRoot.innerHTML;
+}
+const demo={"sensor.pv":1000,"sensor.grid":469,"sensor.batt":455,"sensor.home":455,
+  "sensor.soc":74,"sensor.price":2.02,"sensor.status":"GRID OK","sensor.solar1":2.84};
+
+test("standalone card and editor register without Compact Power Card",()=>{
+  const {Card,Editor,customCards}=setup();
+  assert.ok(Card);assert.ok(Editor);assert.equal(customCards[0].type,"ecopulse-card");
+});
+
+test("Danish and English translate all visible built-in labels",()=>{
+  const {Card,Editor}=setup();
+  const da=render(Card,{...base,language:"da"},demo);
+  const en=render(Card,{...base,language:"en"},demo);
+  assert.match(da,/AKTUEL ELPRIS/);assert.match(da,/HUSFORBRUG/);
+  assert.match(en,/ELECTRICITY PRICE/);assert.match(en,/HOME CONSUMPTION/);
+  assert.match(en,/GRID IMPORT/);assert.match(en,/CHARGING/);assert.match(en,/DISCHARGING/);
+  const e=new Editor();e.setConfig({...base,language:"en"});
+  assert.match(e.innerHTML,/Solar production today/);assert.match(e.innerHTML,/Language/);
+  assert.doesNotMatch(e.innerHTML,/Solproduktion i dag/);
+});
+
+test("battery display reads actual SOC, not backup reserve",()=>{
+  const {Card}=setup();
+  const html=render(Card,base,{...demo,"sensor.soc":21});
+  assert.match(html,/>21%<\/text>/);assert.match(html,/ECOFLOW/);
+  assert.doesNotMatch(html,/>70%<\/text>/);
+  const missing=render(Card,base,{"sensor.pv":0});
+  assert.doesNotMatch(missing,/>74%<\/text>/);
+});
+
+test("energy statistic groups hide when unconfigured, even if sensor values exist",()=>{
+  const {Card}=setup();
+  const none=render(Card,base,demo);
+  assert.doesNotMatch(none,/class="stat-row"/);
+  const partial=render(Card,{...base,statistics:{solar_today:"sensor.solar1"}},demo);
+  assert.match(partial,/SOLPRODUKTION/);
+  assert.doesNotMatch(partial,/FORBRUG FRA ELNET/);
+  assert.doesNotMatch(partial,/Seneste 30 dage/);
+  assert.match(partial,/2,84/);
+});
+
+test("energy statistics show both groups with independent day and month sensors",()=>{
+  const {Card}=setup();
+  const c={...base,language:"en",statistics:{solar_today:"sensor.solar1",
+    solar_30d:"sensor.solar2",grid_today:"sensor.grid1",grid_30d:"sensor.grid2"}};
+  const html=render(Card,c,{...demo,"sensor.solar2":66,"sensor.grid1":4,"sensor.grid2":120});
+  assert.match(html,/SOLAR PRODUCTION/);assert.match(html,/GRID CONSUMPTION/);
+  assert.match(html,/Last 30 days/);assert.match(html,/66.00/);assert.match(html,/120.00/);
+});
+
+test("manual size never stretches the SVG, including extreme dimensions",()=>{
+  const {Card}=setup();
+  for(const [w,h] of [[760,420],[430,800],[1200,240],[170,160],[2500,1200]]) {
+    const html=render(Card,{...base,width:w,height:h},demo);
+    assert.ok(html.includes("--ep-width:"+w+"px"));
+    assert.ok(html.includes("--ep-height:"+h+"px"));
+    assert.ok(html.includes('viewBox="0 0 760 278"'));
+    assert.ok(html.includes('preserveAspectRatio="xMidYMid meet"'));
+    assert.ok(html.includes('class="stage-wrap"'));
+    assert.ok(html.includes('class="stage"'));
+  }
+});
+
+test("flow direction follows the original EcoFlow grid sign convention",()=>{
+  const {Card}=setup();
+  const incoming=render(Card,{...base,language:"en"},demo);
+  assert.match(incoming,/GRID IMPORT/);
+  assert.match(incoming,/data-flow="grid"[^>]+d="M92 153H647"/);
+  const exportFlow=render(Card,{...base,language:"en"},{...demo,"sensor.grid":-469});
+  assert.match(exportFlow,/GRID EXPORT/);
+  assert.match(exportFlow,/data-flow="grid"[^>]+d="M647 153H92"/);
+});
+
+test("no old custom card registration or remote assets",()=>{
+  const src=fs.readFileSync(path.join(__dirname,"..","ecopulse-card.js"),"utf8");
+  assert.doesNotMatch(src,/customElements\.define\(["']compact-power-card/);
+  assert.doesNotMatch(src,/https?:\/\/(?!example\.com)/);
+  assert.match(src,/show_logo/);
+});
