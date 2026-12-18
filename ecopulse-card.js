@@ -220,7 +220,7 @@
     const gridStart = decimal(45 + 22 * gridScale + 6);
     const batteryLeft = decimal(455 - 46 * batteryScale);
     const batteryTop = decimal(200 - 45 * batteryScale);
-    const houseRoof = decimal(280 - 26 * houseScale);
+    const houseRoof = decimal(288 - 26 * houseScale);
     const lineSolar = "M260 123V130Q260 137 270 137H455V" + decimal(batteryTop + 1);
     const lineGrid = "M" + gridStart + " 181H" + batteryLeft;
     const reverseGrid = "M" + batteryLeft + " 181H" + gridStart;
@@ -234,7 +234,7 @@
     const gridTxt = (grid < 0 ? "→ " : grid > 0 ? "← " : "") + powerText(grid, lang);
     const activeStatusColor = statusBad ? "#f49b96" : statusOk ? "#9fe2b3" : "#dfc38d";
     return [
-      '<svg class="stage" viewBox="0 0 520 386" preserveAspectRatio="xMidYMid meet" role="img" aria-label="', escapeHtml(t.settings), '">',
+      '<svg class="stage" viewBox="0 0 520 400" preserveAspectRatio="xMidYMid meet" role="img" aria-label="', escapeHtml(t.settings), '">',
       '<defs>',
       '<linearGradient id="epMetal" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#89939e"/><stop offset=".25" stop-color="#414b56"/><stop offset=".7" stop-color="#242b33"/><stop offset="1" stop-color="#5a6773"/></linearGradient>',
       '<linearGradient id="epPanel" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#536c82"/><stop offset="1" stop-color="#1b2b3b"/></linearGradient>',
@@ -281,18 +281,18 @@
       '<text data-label="output-value" x="512" y="289" text-anchor="end" font-size="23" fill="var(--ep-battery)" font-weight="650">',
       outputTxt, ' <tspan font-size="12">W</tspan></text>',
       '<text data-label="output-label" x="512" y="310" text-anchor="end" class="muted">', escapeHtml(t.output), '</text>',
-      '<g data-icon="house" transform="translate(260 280) scale(' + houseScale + ') translate(0 -3)" filter="url(#epShadow)">',
+      '<g data-icon="house" transform="translate(260 288) scale(' + houseScale + ') translate(0 -3)" filter="url(#epShadow)">',
       '<path d="M-25 0 0-23 25 0H19V29H-19V0Z" fill="url(#epHouse)" stroke="#9abda7"/>',
       '<path d="M-5 12H5V29H-5Z" fill="#243930"/>',
       '<rect x="-15" y="5" width="7" height="8" rx="1" fill="#d0edc8"/><rect x="8" y="5" width="7" height="8" rx="1" fill="#d0edc8"/>',
       '</g>',
-      '<text data-label="home-value" x="260" y="345" text-anchor="middle" class="value home-value">', houseTxt,
+      '<text data-label="home-value" x="260" y="353" text-anchor="middle" class="value home-value">', houseTxt,
       ' <tspan font-size="12">W</tspan></text>',
-      '<text data-fit-width="168" data-label="home-label" x="260" y="368" text-anchor="middle" class="muted">', escapeHtml(t.home), '</text>',
-      '<g data-timer="charge" transform="translate(66 318)"><rect width="104" height="59" rx="9" fill="#13211d" stroke="#3b5f4b"/>',
+      '<text data-fit-width="168" data-label="home-label" x="260" y="376" text-anchor="middle" class="muted">', escapeHtml(t.home), '</text>',
+      '<g data-timer="charge" transform="translate(66 332)"><rect width="104" height="59" rx="9" fill="#13211d" stroke="#3b5f4b"/>',
       '<text data-fit-width="92" x="52" y="20" text-anchor="middle" font-size="11" fill="#91d3aa">', escapeHtml(t.chargeTime), '</text>',
       '<text data-fit-width="92" x="52" y="44" text-anchor="middle" font-size="15" font-weight="600" fill="#91d3aa">', escapeHtml(chargeTime), '</text></g>',
-      '<g data-timer="discharge" transform="translate(350 318)"><rect width="104" height="59" rx="9" fill="#261b20" stroke="#6a424d"/>',
+      '<g data-timer="discharge" transform="translate(350 332)"><rect width="104" height="59" rx="9" fill="#261b20" stroke="#6a424d"/>',
       '<text data-fit-width="92" x="52" y="20" text-anchor="middle" font-size="11" fill="#e7a4aa">', escapeHtml(t.dischargeTime), '</text>',
       '<text data-fit-width="92" x="52" y="44" text-anchor="middle" font-size="15" font-weight="600" fill="#e7a4aa">', escapeHtml(dischargeTime), '</text></g>',
       '</svg>'

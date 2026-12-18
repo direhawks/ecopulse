@@ -92,7 +92,7 @@ test("manual size never stretches the SVG, including extreme dimensions",()=>{
     const html=render(Card,{...base,width:w,height:h},demo);
     assert.ok(html.includes("--ep-width:"+w+"px"));
     assert.ok(html.includes("--ep-height:"+h+"px"));
-    assert.ok(html.includes('viewBox="0 0 520 386"'));
+    assert.ok(html.includes('viewBox="0 0 520 400"'));
     assert.ok(html.includes('preserveAspectRatio="xMidYMid meet"'));
     assert.ok(html.includes('class="stage-wrap"'));
     assert.ok(html.includes('class="stage"'));
@@ -147,7 +147,7 @@ test("reported live case: positive AC-input, zero solar and 207 W home",()=>{
   assert.match(html,/NETIMPORT/);
   assert.match(html,/→ 214 /);
   assert.match(html,/data-flow="grid"[^>]+d="M76.3 181H406.7"/);
-  assert.match(html,/data-flow="home"[^>]+d="M406.7 222H280Q260 222 260 251.4"/);
+  assert.match(html,/data-flow="home"[^>]+d="M406.7 222H280Q260 222 260 259.4"/);
   assert.doesNotMatch(html,/data-flow="solar"/);
   // Respect an explicitly configured export-positive sensor.
   conf.entities.grid.invert_state_values=false;
@@ -180,4 +180,14 @@ test("independent typography and device size settings are bounded and localized"
   editor.setConfig({...base,language:"en"});
   assert.match(editor.innerHTML,/Text size/);
   assert.match(editor.innerHTML,/Icon size/);
+});
+
+test("house is lowered and timer boxes have a clear output-label gap",()=>{
+  const {Card}=setup();
+  const html=render(Card,{...base,language:"en"},demo);
+  assert.match(html,/data-icon="house" transform="translate\(260 288\)/);
+  assert.match(html,/data-label="home-value" x="260" y="353"/);
+  assert.match(html,/data-label="home-label" x="260" y="376"/);
+  assert.match(html,/data-timer="charge" transform="translate\(66 332\)/);
+  assert.match(html,/data-timer="discharge" transform="translate\(350 332\)/);
 });

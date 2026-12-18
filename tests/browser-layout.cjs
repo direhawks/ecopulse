@@ -83,7 +83,14 @@ try{
         ok(Math.abs(icon-1.05*icon_scale/100)<0.011,"Icon scale not independent");
         ok(separated(q('[data-label="home-label"]'),q('[data-timer="charge"]')),"Home label overlaps charge timer");
         ok(separated(q('[data-label="home-label"]'),q('[data-timer="discharge"]')),"Home label overlaps discharge timer");
-        ok(separated(q('[data-label="output-label"]'),q('[data-timer="discharge"]')),"Output label overlaps discharge timer");
+        ok(q('[data-timer="discharge"]').top-q('[data-label="output-label"]').bottom>=12*d.scale,"Output label needs at least 12 SVG units of breathing room above discharge timer");
+        ok(Math.abs(q('[data-timer="charge"]').top-q('[data-timer="discharge"]').top)<0.1,"Timer boxes must remain vertically aligned");
+        ok(separated(q('[data-icon="house"]'),q('[data-timer="charge"]')),"House overlaps charge timer");
+        ok(separated(q('[data-icon="house"]'),q('[data-timer="discharge"]')),"House overlaps discharge timer");
+        const house=r.querySelector('[data-icon="house"]'), homeFlow=r.querySelector('[data-flow="home"]');
+        const roof=new DOMPoint(0,-23).matrixTransform(house.transform.baseVal.consolidate().matrix);
+        const homeEnd=homeFlow.getPointAtLength(homeFlow.getTotalLength());
+        ok(Math.abs(homeEnd.x-roof.x)<0.01&&Math.abs(homeEnd.y-roof.y)<0.02,"Home flow disconnected from scaled roof");
         ok(separated(q('[data-icon="battery"]'),q('[data-label="output-value"]')),"Battery overlaps output value");
         ok(separated(q('[data-icon="house"]'),q('[data-label="home-value"]')),"House overlaps home value");
         for(const y of [30,57,84])ok(separated(q('[data-detail-label="'+y+'"]'),q('[data-detail-value="'+y+'"]')),"Detail labels overlap: "+lang+"/"+text_scale+"/"+y);
