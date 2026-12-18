@@ -12,7 +12,7 @@
 - EcoFlow battery display with optional SoC (%) sensor and a styled EcoFlow wordmark.
 - Four optional **kWh sensors**: solar today / last 30 days, grid today / last 30 days. Unconfigured values and empty groups are hidden.
 - **Automatic column width or fixed width in pixels**, with a manually configured height. Graphics scale uniformly without distortion. Statistics sit side by side where space permits.
-- Danish / English labels, selectable in the Home Assistant visual editor.
+- Danish / English labels and independent text/icon size (75–125%), selectable in the Home Assistant visual editor. The integrated EcoFlow display and wordmark scale with the battery icon.
 - Dark/light appearance, reduced-motion support, optional flow animation.
 
 ## Configuration
@@ -24,7 +24,9 @@ type: custom:ecopulse-card
 language: da  # or en
 theme: dark
 width: auto  # or a number in pixels
-height: 420
+height: 460
+text_scale: 100  # percent, 75–125
+icon_scale: 100  # percent, 75–125
 entities:
   pv:
     entity: sensor.solar_power
@@ -53,6 +55,6 @@ statistics:
 
 Replace the example sensor IDs with your own; remove optional sensor lines entirely if unused. The kWh entities must already represent the relevant time periods; EcoPulse only displays their values.
 
-For EcoFlow AC-input sensors reporting positive watts during import, keep grid inversion enabled (the default). Turn it off if your grid sensor already reports negative import and positive export. With automatic width, the card follows its Home Assistant column; height remains manual. Start with about 390–420 px height when displaying all four statistics.
+For EcoFlow AC-input sensors reporting positive watts during import, keep grid inversion enabled (the default). Turn it off if your grid sensor already reports negative import and positive export. With automatic width, the card follows its Home Assistant column; height remains manual. Existing explicit heights are preserved; increase the height by around 40–60 px if more vertical space is desired. Start with about 430–460 px height when displaying all four statistics.
 
 MIT License. EcoPulse is an independent Home Assistant card and is not affiliated with EcoFlow.
