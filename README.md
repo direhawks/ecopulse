@@ -17,7 +17,7 @@
 
 ## Configuration
 
-Add **`/local/ecopulse-card.js`** as a Home Assistant dashboard JavaScript resource (or install through HACS after the first release), then add a card of type `custom:ecopulse-card`. Select sensors and language in the visual editor.
+Copy `ecopulse-card.js` to Home Assistant's `/config/www/` folder and add **`/local/ecopulse-card.js`** as a dashboard JavaScript resource (or install through HACS after the first release). Then add a card of type `custom:ecopulse-card`. Select sensors and language in the visual editor.
 
 ```yaml
 type: custom:ecopulse-card
