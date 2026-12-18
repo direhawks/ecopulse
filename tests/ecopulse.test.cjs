@@ -115,3 +115,11 @@ test("no old custom card registration or remote assets",()=>{
   assert.doesNotMatch(src,/https?:\/\/(?!example\.com)/);
   assert.match(src,/show_logo/);
 });
+
+
+test("migrates nested optional labels and does not misreport missing solar as zero",()=>{
+ const {Card}=setup();
+ const c={...base,sensors:{},entities:{...base.entities,battery_labels:[{entity:"sensor.temp",icon:"mdi:heat-wave"}],devices:[{entity:"sensor.time",icon:"mdi:battery-positive"}]}};
+ const html=render(Card,c,{"sensor.temp":23.7,"sensor.time":"12:30"});
+ assert.match(html,/23,7/);assert.match(html,/12:30/);assert.doesNotMatch(html,/data-flow="solar"/);
+});
