@@ -109,8 +109,8 @@
   // Identify optional sensors by their configured MDI icons, not entity IDs.
   const legacySensor = (c, category) => {
     const gridLabels = c?.entities?.grid?.labels || [];
-    const batteryLabels = c?.battery_labels || [];
-    const devices = c?.devices || [];
+    const batteryLabels = c?.entities?.battery_labels || c?.battery_labels || [];
+    const devices = c?.entities?.devices || c?.devices || [];
     const groups = {
       price: [gridLabels, /cash|currency|money/i],
       grid_status: [gridLabels, /lightning|transmission|grid/i],
@@ -123,7 +123,7 @@
     const [items, pattern] = groups[category] || [[], /a^/];
     return Array.isArray(items) ? items.find(item => pattern.test(item?.icon || ""))?.entity : undefined;
   };
-  const sensorId = (c, key) => c?.sensors?.[key] || legacySensor(c, key);
+  const sensorId = (c, key) => c?.sensors?.[key] ?? legacySensor(c, key);
 
   const CARD_CSS = [
     ":host{display:block;box-sizing:border-box;}",
@@ -135,7 +135,7 @@
     "--ep-panel:#11161b;--ep-panel-border:#414a53;--ep-grid:#79c7ff;--ep-battery:#9fe8b7;}",
     "ha-card.light{--ep-top:#f4f6f8;--ep-bottom:#e2e8ee;--ep-fg:#202e3a;--ep-muted:#586978;--ep-border:#b4c1ce;",
     "--ep-panel:#ffffff;--ep-panel-border:#c3ced8;--ep-grid:#157ab8;--ep-battery:#14895a;}",
-    ".stage-wrap{flex:1 1 auto;min-height:0;min-width:0;display:grid;place-items:center;overflow:hidden;}",
+    ".stage-wrap{flex:1 1 auto;min-height:min(100px,25cqw);min-width:0;display:grid;place-items:center;overflow:hidden;}",
     ".stage{width:100%;height:100%;min-height:0;max-height:100%;display:block;overflow:visible;}",
     ".muted{fill:var(--ep-muted);font:10px system-ui,sans-serif;letter-spacing:.5px;}",
     ".value{fill:var(--ep-fg);font:600 19px system-ui,sans-serif;}",
@@ -177,7 +177,8 @@
 
   function svgView(c, hass, lang) {
     const t = TRANSLATIONS[lang];
-    const solar = Math.max(0, numberOf(hass, c?.entities?.pv?.entity) ?? 0);
+    const rawSolar = numberOf(hass, c?.entities?.pv?.entity);
+    const solar = rawSolar === null ? null : Math.max(0, rawSolar * (c?.entities?.pv?.invert_state_values ? -1 : 1));
     const rawGrid = numberOf(hass, c?.entities?.grid?.entity);
     const grid = rawGrid === null ? null : rawGrid * (c?.entities?.grid?.invert_state_values ? -1 : 1);
     const house = numberOf(hass, c?.entities?.home?.entity);
@@ -208,7 +209,7 @@
     const houseTxt = powerText(house, lang);
     const outputTxt = powerText(output, lang);
     const gridTxt = powerText(grid, lang);
-    const activeStatusColor = statusBad ? "#f49b96" : statusOk || !hasStatus ? "#9fe2b3" : "#dfc38d";
+    const activeStatusColor = statusBad ? "#f49b96" : statusOk ? "#9fe2b3" : "#dfc38d";
     return [
       '<svg class="stage" viewBox="0 0 760 278" preserveAspectRatio="xMidYMid meet" role="img" aria-label="', escapeHtml(t.settings), '">',
       '<defs>',
@@ -257,7 +258,7 @@
       '<text x="746" y="224" text-anchor="end" font-size="23" fill="var(--ep-battery)" font-weight="650">',
       outputTxt, ' <tspan font-size="12">W</tspan></text>',
       '<text x="746" y="239" text-anchor="end" class="muted">', escapeHtml(t.output), '</text>',
-      '<g transform="translate(380 221)" filter="url(#epShadow)">',
+      '<g transform="translate(380 211)" filter="url(#epShadow)">',
       '<path d="M-25 0 0-23 25 0H19V29H-19V0Z" fill="url(#epHouse)" stroke="#9abda7"/>',
       '<path d="M-5 12H5V29H-5Z" fill="#243930"/>',
       '<rect x="-15" y="5" width="7" height="8" rx="1" fill="#d0edc8"/><rect x="8" y="5" width="7" height="8" rx="1" fill="#d0edc8"/>',
@@ -364,7 +365,7 @@
   class EcoPulseCardEditor extends HTMLElement {
     constructor() {super(); this._config = EcoPulseCard.getStubConfig(); this._hass = null;}
     setConfig(c) {this._config = JSON.parse(JSON.stringify(c || EcoPulseCard.getStubConfig()));this.render();}
-    set hass(h) {this._hass = h;this.render();}
+    set hass(h) {this._hass = h; if (!this.querySelectorAll("ha-entity-picker").length) this.render(); else this.querySelectorAll("ha-entity-picker").forEach(p => {p.hass=h;});}
     get hass() {return this._hass;}
     connectedCallback(){this.render();}
     _change(path, value) {
@@ -411,7 +412,7 @@
       this.querySelectorAll("ha-entity-picker").forEach(p => {
         const path = p.getAttribute("data-entity");
         p.hass = this._hass;
-        p.value = getPath(c,path) || "";
+        p.value = getPath(c,path) ?? (path.startsWith("sensors.") ? sensorId(c,path.slice(8)) : "") ?? "";
         p.addEventListener("value-changed", event => this._change(path,event.detail?.value || ""));
       });
       this.querySelectorAll("[data-input]").forEach(el => {
