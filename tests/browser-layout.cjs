@@ -10,10 +10,10 @@ try {
   const config = {
     language:"da",width:"auto",height:320,
     entities:{pv:{entity:"sensor.pv"},grid:{entity:"sensor.grid"},battery:[{entity:"sensor.output"}],home:{entity:"sensor.home"}},
-    sensors:{battery_soc:"sensor.soc",price:"sensor.price",grid_status:"sensor.status",charging_speed:"sensor.rate",backup_reserve:"sensor.reserve",cell_temperature:"sensor.temp"},
+    sensors:{battery_soc:"sensor.soc",price:"sensor.price",grid_status:"sensor.status",charging_speed:"sensor.rate",backup_reserve:"sensor.reserve",cell_temperature:"sensor.temp",charge_time:"sensor.charge",discharge_time:"sensor.discharge"},
     statistics:{solar_today:"sensor.solar1",solar_30d:"sensor.solar30",grid_today:"sensor.grid1",grid_30d:"sensor.grid30"}
   };
-  const states = {"sensor.pv":0,"sensor.grid":214,"sensor.output":207,"sensor.home":207,"sensor.soc":69,"sensor.price":1.83,"sensor.status":"NET OK","sensor.rate":500,"sensor.reserve":70,"sensor.temp":28,"sensor.solar1":0.07,"sensor.solar30":229.37,"sensor.grid1":12.19,"sensor.grid30":639.31};
+  const states = {"sensor.pv":0,"sensor.grid":214,"sensor.output":207,"sensor.home":207,"sensor.soc":69,"sensor.price":1.83,"sensor.status":"NET OK","sensor.rate":500,"sensor.reserve":70,"sensor.temp":28,"sensor.charge":"01:25","sensor.discharge":"02:30","sensor.solar1":0.07,"sensor.solar30":229.37,"sensor.grid1":12.19,"sensor.grid30":639.31};
   const page = `<!doctype html><meta charset="utf-8"><style>body{margin:0;font:14px system-ui;background:#30343b}#column{width:490px}</style>
 <div id="column"><ecopulse-card id="card"></ecopulse-card></div><pre id="result">PENDING</pre>
 <script>${script}</script>
@@ -83,7 +83,7 @@ try{
         ok(Math.abs(icon-1.05*icon_scale/100)<0.011,"Icon scale not independent");
         ok(separated(q('[data-label="home-label"]'),q('[data-timer="charge"]')),"Home label overlaps charge timer");
         ok(separated(q('[data-label="home-label"]'),q('[data-timer="discharge"]')),"Home label overlaps discharge timer");
-        ok(q('[data-timer="discharge"]').top-q('[data-label="output-label"]').bottom>=12*d.scale,"Output label needs at least 12 SVG units of breathing room above discharge timer");
+        ok(q('[data-timer="discharge"]').top-q('[data-label="output-label"]').bottom>=36*d.scale,"Output label needs at least 36 SVG units of breathing room above discharge timer");
         ok(Math.abs(q('[data-timer="charge"]').top-q('[data-timer="discharge"]').top)<0.1,"Timer boxes must remain vertically aligned");
         ok(separated(q('[data-icon="house"]'),q('[data-timer="charge"]')),"House overlaps charge timer");
         ok(separated(q('[data-icon="house"]'),q('[data-timer="discharge"]')),"House overlaps discharge timer");
@@ -102,7 +102,37 @@ try{
       }
     }
   }
-  dimensions(490,460);
+  d=dimensions(490,460);
+  // All 16 independent targets dispatch the documented HA more-info action.
+  let events=[];
+  document.addEventListener("hass-action",e=>events.push(e));
+  const targets=Object.fromEntries([...d.root.querySelectorAll("[data-sensor]")].map(node=>[node.getAttribute("data-sensor"),node]));
+  const expected={solar:"sensor.pv",grid:"sensor.grid",battery_soc:"sensor.soc",output:"sensor.output",home:"sensor.home",
+    price:"sensor.price",grid_status:"sensor.status",charging_speed:"sensor.rate",backup_reserve:"sensor.reserve",cell_temperature:"sensor.temp",
+    charge_time:"sensor.charge",discharge_time:"sensor.discharge",solar_today:"sensor.solar1",solar_30d:"sensor.solar30",grid_today:"sensor.grid1",grid_30d:"sensor.grid30"};
+  ok(Object.keys(targets).length===16,"Missing or duplicate sensor action targets");
+  for(const [key,entity] of Object.entries(expected)){
+    const target=targets[key], bounds=target.getBoundingClientRect();
+    ok(target.getAttribute("role")==="button" && target.getAttribute("tabindex")==="0","Not keyboard accessible: "+key);
+    const hit=d.root.elementFromPoint(bounds.left+bounds.width/2,bounds.top+bounds.height/2);
+    ok(hit?.closest("[data-sensor]")===target,"Sensor is obscured: "+key);
+    hit.dispatchEvent(new MouseEvent("click",{bubbles:true,composed:true,cancelable:true}));
+    const event=events.at(-1);
+    ok(event.detail.config.entity===entity&&event.detail.config.tap_action.action==="more-info"&&event.detail.action==="tap"&&event.bubbles&&event.composed,"Wrong HA action: "+key);
+  }
+  ok(events.length===16,"Duplicate or lost click events");
+  targets.home.focus();
+  for(const key of ["Enter"," "])targets.home.dispatchEvent(new KeyboardEvent("keydown",{key,bubbles:true,composed:true,cancelable:true}));
+  ok(events.length===18&&events.at(-1).detail.config.entity==="sensor.home","Keyboard does not open more-info");
+  targets.home.dispatchEvent(new KeyboardEvent("keydown",{key:" ",repeat:true,bubbles:true,composed:true,cancelable:true}));
+  ok(events.length===18,"Held key repeats the action");
+  el.hass={states:Object.fromEntries(Object.entries({...states,"sensor.home":209}).map(([id,state])=>[id,{state:String(state)}]))};
+  ok(d.root.activeElement?.getAttribute("data-sensor")==="home","Focus lost on sensor refresh");
+  d=dimensions(490,460,false,"en",{}, {sensors:{}});
+  ok(!d.root.querySelector('[data-sensor="price"]')&&!d.root.querySelector('[data-sensor="discharge_time"]'),"Unconfigured sensor is clickable");
+  ok(!d.root.querySelector('[data-sensor="solar_today"]'),"Unconfigured statistic is clickable");
+  d=dimensions(490,460,false,"en",cfg.statistics, {entities:{...cfg.entities,battery:[]}});
+  ok(d.root.querySelector('[data-sensor="output"]').getAttribute("data-entity")==="sensor.home","Output fallback opens wrong sensor");
   document.querySelector("#result").textContent="ECO_LAYOUT_PASS";
 }catch(e){document.querySelector("#result").textContent="ECO_LAYOUT_FAIL: "+e.message;}
 </script>`;
@@ -114,7 +144,7 @@ try{
   const report=result.stdout?.match(/<pre id="result">([^<]+)<\/pre>/)?.[1];
   assert.equal(result.status,0,result.stderr);
   assert.equal(report,"ECO_LAYOUT_PASS",report || result.stderr);
-  console.log("Browser layout: six sizes, 18 scale combinations, connections, label spacing and editor controls passed.");
+  console.log("Browser layout: six sizes, 18 scale combinations, connections, label spacing, 16 sensor actions and editor controls passed.");
 } finally {
   fs.rmSync(dir,{recursive:true,force:true});
 }
