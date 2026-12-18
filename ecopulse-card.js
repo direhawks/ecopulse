@@ -243,13 +243,13 @@
       '</defs>',
       '<rect class="panel-bg" x="5" y="7" width="177" height="94" rx="11"/>',
       '<circle cx="18" cy="25" r="4" fill="', activeStatusColor, '"/>',
-      '<text data-label="status" x="29" y="30" class="status" fill="', activeStatusColor, '">', escapeHtml(gridStatus), '</text>',
-      '<text x="15" y="56" class="muted">', escapeHtml(t.price), '</text>',
-      '<text x="15" y="83" class="value">', price === null ? "–" : nf(price, lang, 2), ' <tspan font-size="11" font-weight="400">DKK/kWh</tspan></text>',
-      '<rect class="panel-bg" x="325" y="7" width="190" height="94" rx="11"/>',
-      '<text data-detail-label="30" x="335" y="30" class="muted">', escapeHtml(t.chargeSpeed), '</text>',
-      '<text data-detail-label="57" x="335" y="57" class="muted">', escapeHtml(t.reserve), '</text>',
-      '<text data-detail-label="84" x="335" y="84" class="muted">', escapeHtml(t.temperature), '</text>',
+      '<text data-fit-width="143" data-label="status" x="29" y="30" class="status" fill="', activeStatusColor, '">', escapeHtml(gridStatus), '</text>',
+      '<text data-fit-width="158" x="15" y="56" class="muted">', escapeHtml(t.price), '</text>',
+      '<text data-fit-width="158" x="15" y="83" class="value">', price === null ? "–" : nf(price, lang, 2), ' <tspan font-size="11" font-weight="400">DKK/kWh</tspan></text>',
+      '<rect class="panel-bg" x="315" y="7" width="200" height="94" rx="11"/>',
+      '<text data-detail-label="30" x="325" y="30" class="muted">', escapeHtml(t.chargeSpeed), '</text>',
+      '<text data-detail-label="57" x="325" y="57" class="muted">', escapeHtml(t.reserve), '</text>',
+      '<text data-detail-label="84" x="325" y="84" class="muted">', escapeHtml(t.temperature), '</text>',
       '<g text-anchor="end" class="detail-value"><text data-detail-value="30" x="506" y="30">', rate === null ? "–" : nf(rate, lang), ' <tspan font-size="10">W</tspan></text>',
       '<text data-detail-value="57" x="506" y="57">', reserve === null ? "–" : nf(reserve, lang, 1), ' <tspan font-size="10">%</tspan></text>',
       '<text data-detail-value="84" x="506" y="84">', temperature === null ? "–" : nf(temperature, lang, 1), ' <tspan font-size="10">°C</tspan></text></g>',
@@ -288,13 +288,13 @@
       '</g>',
       '<text data-label="home-value" x="260" y="345" text-anchor="middle" class="value home-value">', houseTxt,
       ' <tspan font-size="12">W</tspan></text>',
-      '<text data-label="home-label" x="260" y="368" text-anchor="middle" class="muted">', escapeHtml(t.home), '</text>',
+      '<text data-fit-width="168" data-label="home-label" x="260" y="368" text-anchor="middle" class="muted">', escapeHtml(t.home), '</text>',
       '<g data-timer="charge" transform="translate(66 318)"><rect width="104" height="59" rx="9" fill="#13211d" stroke="#3b5f4b"/>',
-      '<text x="52" y="20" text-anchor="middle" font-size="11" fill="#91d3aa">', escapeHtml(t.chargeTime), '</text>',
-      '<text x="52" y="44" text-anchor="middle" font-size="15" font-weight="600" fill="#91d3aa">', escapeHtml(chargeTime), '</text></g>',
+      '<text data-fit-width="92" x="52" y="20" text-anchor="middle" font-size="11" fill="#91d3aa">', escapeHtml(t.chargeTime), '</text>',
+      '<text data-fit-width="92" x="52" y="44" text-anchor="middle" font-size="15" font-weight="600" fill="#91d3aa">', escapeHtml(chargeTime), '</text></g>',
       '<g data-timer="discharge" transform="translate(350 318)"><rect width="104" height="59" rx="9" fill="#261b20" stroke="#6a424d"/>',
-      '<text x="52" y="20" text-anchor="middle" font-size="11" fill="#e7a4aa">', escapeHtml(t.dischargeTime), '</text>',
-      '<text x="52" y="44" text-anchor="middle" font-size="15" font-weight="600" fill="#e7a4aa">', escapeHtml(dischargeTime), '</text></g>',
+      '<text data-fit-width="92" x="52" y="20" text-anchor="middle" font-size="11" fill="#e7a4aa">', escapeHtml(t.dischargeTime), '</text>',
+      '<text data-fit-width="92" x="52" y="44" text-anchor="middle" font-size="15" font-weight="600" fill="#e7a4aa">', escapeHtml(dischargeTime), '</text></g>',
       '</svg>'
     ].join("");
   }
@@ -345,7 +345,7 @@
       this._render();
     }
     get hass() { return this._hass; }
-    connectedCallback() { this._render(); }
+    connectedCallback() { this._render(); this._fitText(); }
     getCardSize() { return Math.max(1, Math.ceil((Number(this._config.height) || 460) / 50)); }
 
     _render() {
@@ -373,6 +373,31 @@
         '<ha-card class="' + theme + " " + move + '" style="--ep-width:' + width + ';--ep-height:' + height + 'px;--ep-text-scale:' + scalePercent(c.text_scale) / 100 + '">' +
         '<div class="stage-wrap">' + svgView(c, this._hass, lang) + '</div>' + statsPanel(c, this._hass, lang) + '</ha-card>';
       this.shadowRoot.innerHTML = html;
+      this._fitText();
+    }
+
+    _fitText() {
+      const root = this.shadowRoot;
+      if (!root?.querySelectorAll || !this.isConnected) return;
+      // Font scaling is independent; only individual labels that would exceed
+      // their reserved slot are reduced. Use actual rendered glyph widths.
+      const fit = (node, available) => {
+        if (!node || available <= 0) return;
+        const width = node.getComputedTextLength();
+        if (width > available) {
+          const font = parseFloat(getComputedStyle(node).fontSize);
+          node.style.fontSize = (font * available / width) + "px";
+        }
+      };
+      for (const node of root.querySelectorAll("[data-fit-width]"))
+        fit(node, Number(node.getAttribute("data-fit-width")));
+      for (const label of root.querySelectorAll("[data-detail-label]")) {
+        const value = root.querySelector('[data-detail-value="' + label.getAttribute("data-detail-label") + '"]');
+        if (!value) continue;
+        const available = Number(value.getAttribute("x")) - value.getComputedTextLength() -
+          Number(label.getAttribute("x")) - 7;
+        fit(label, available);
+      }
     }
   }
 
