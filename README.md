@@ -17,7 +17,7 @@
 
 ## Configuration
 
-Copy `ecopulse-card.js` to Home Assistant's `/config/www/` folder and add **`/local/ecopulse-card.js`** as a dashboard JavaScript resource (or install through HACS after the first release). Then add a card of type `custom:ecopulse-card`. Select sensors and language in the visual editor.
+Copy `ecopulse-card.js` to Home Assistant's `/config/www/` folder and add **`/local/ecopulse-card.js`** as a dashboard JavaScript resource (or add `direhawks/ecopulse` as a custom HACS repository in the Dashboard category and install EcoPulse). Then add a card of type `custom:ecopulse-card`. Select sensors and language in the visual editor.
 
 ```yaml
 type: custom:ecopulse-card
@@ -27,32 +27,32 @@ width: 760
 height: 420
 entities:
   pv:
-    entity: sensor.total_solar_input
+    entity: sensor.solar_power
   grid:
-    entity: sensor.sommerhus_ecoflow_ac_input_power
+    entity: sensor.ecoflow_ac_input_power
     invert_state_values: true
   battery:
-    - entity: sensor.sommerhus_ecoflow_output_power
+    - entity: sensor.ecoflow_output_power
   home:
-    entity: sensor.sommerhus_ecoflow_ac_output_power
+    entity: sensor.ecoflow_ac_output_power
 sensors:
-  battery_soc: sensor.YOUR_BATTERY_PERCENTAGE_SENSOR
-  price: sensor.energi_data_service
+  battery_soc: sensor.battery_percentage_sensor
+  price: sensor.electricity_price
   grid_status: sensor.ecoflow_grid_status
-  charging_speed: number.sommerhus_ecoflow_ac_charging_speed
-  backup_reserve: number.sommerhus_ecoflow_backup_reserve
-  cell_temperature: sensor.ef_d30040_cell_temperature
+  charging_speed: number.ecoflow_ac_charging_speed
+  backup_reserve: number.ecoflow_backup_reserve
+  cell_temperature: sensor.ecoflow_cell_temperature
   charge_time: sensor.ecoflow_correct_charge_time
   discharge_time: sensor.ecoflow_correct_discharge_time
 statistics:
-  solar_today: sensor.YOUR_SOLAR_KWH_TODAY
-  solar_30d: sensor.YOUR_SOLAR_KWH_LAST_30_DAYS
-  grid_today: sensor.YOUR_GRID_KWH_TODAY
-  grid_30d: sensor.YOUR_GRID_KWH_LAST_30_DAYS
+  solar_today: sensor.solar_kwh_today
+  solar_30d: sensor.solar_kwh_last_30_DAYS
+  grid_today: sensor.grid_kwh_today
+  grid_30d: sensor.grid_kwh_last_30_DAYS
 ```
 
 Replace the example sensor IDs with your own; remove optional sensor lines entirely if unused. The kWh entities must already represent the relevant time periods; EcoPulse only displays their values.
 
-**Development status:** pre-release. Changes are staged for review before merging to `main`.
+**Initial release:** v1.0.0 — live Home Assistant validation pending.
 
 MIT License. EcoPulse is an independent Home Assistant card and is not affiliated with EcoFlow.
