@@ -76,6 +76,15 @@
     .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
+  // Use native Home Assistant actions, with no external requests or service calls.
+  const sensorAttrs = (key, entity, label) => typeof entity === "string" && entity.trim()
+    ? ' data-sensor="' + escapeHtml(key) + '" data-entity="' + escapeHtml(entity) + '" role="button" tabindex="0" aria-label="' + escapeHtml(label) + '"'
+    : "";
+  const sensorHit = (key, entity, label, x, y, width, height) => {
+    const attrs = sensorAttrs(key, entity, label);
+    return attrs ? '<rect class="sensor-hit" x="' + x + '" y="' + y + '" width="' + width + '" height="' + height + '" rx="6"' + attrs + '/>' : "";
+  };
+
   const getPath = (object, path) => path.split(".").reduce((o, key) => o?.[key], object);
   const putPath = (obj, path, value) => {
     const parts = path.split(".");
@@ -174,6 +183,11 @@
     ".panel-bg{fill:var(--ep-panel);stroke:var(--ep-panel-border);stroke-width:1.5}",
     ".value-accent{fill:var(--ep-grid)}.battery-accent{fill:var(--ep-battery)}",
     ".stage .padded{paint-order:stroke;stroke-width:.4}",
+    ".sensor-hit{fill:transparent;stroke:transparent;stroke-width:1.5;pointer-events:all;}",
+    "[data-entity]{cursor:pointer;touch-action:manipulation;}",
+    ".sensor-hit:hover,.sensor-hit:focus-visible{fill:#ffffff09;stroke:var(--ep-muted);outline:none;}",
+    ".stat-cell[data-entity]:focus-visible{outline:2px solid var(--ep-muted);outline-offset:2px;border-radius:4px;}",
+    ".stat-cell[data-entity]:hover .stat-value{text-decoration:underline;text-underline-offset:2px;}",
     ".empty-data{color:var(--ep-muted)}"
   ].join("");
 
@@ -194,7 +208,10 @@
     const grid = rawGrid === null ? null : rawGrid * (c?.entities?.grid?.invert_state_values !== false ? -1 : 1);
     const house = numberOf(hass, c?.entities?.home?.entity);
     const batteryEntry = Array.isArray(c?.entities?.battery) ? c.entities.battery[0] : c?.entities?.battery;
-    const output = numberOf(hass, batteryEntry?.entity) ?? house;
+    const batteryOutput = numberOf(hass, batteryEntry?.entity);
+    const output = batteryOutput ?? house;
+    const outputEntity = batteryOutput !== null ? batteryEntry?.entity :
+      house !== null ? c?.entities?.home?.entity : batteryEntry?.entity || c?.entities?.home?.entity;
     const percentage = numberOf(hass, sensorId(c, "battery_soc"));
     const validSoc = percentage === null ? null : Math.max(0, Math.min(100, percentage));
     const pctColor = validSoc === null ? "#8ba6a2" : validSoc <= 20 ? "#ef8884" : validSoc <= 40 ? "#efd083" : "#98ecc0";
@@ -220,7 +237,7 @@
     const gridStart = decimal(45 + 22 * gridScale + 6);
     const batteryLeft = decimal(455 - 46 * batteryScale);
     const batteryTop = decimal(200 - 45 * batteryScale);
-    const houseRoof = decimal(288 - 26 * houseScale);
+    const houseRoof = decimal(308 - 26 * houseScale);
     const lineSolar = "M260 123V130Q260 137 270 137H455V" + decimal(batteryTop + 1);
     const lineGrid = "M" + gridStart + " 181H" + batteryLeft;
     const reverseGrid = "M" + batteryLeft + " 181H" + gridStart;
@@ -234,7 +251,7 @@
     const gridTxt = (grid < 0 ? "→ " : grid > 0 ? "← " : "") + powerText(grid, lang);
     const activeStatusColor = statusBad ? "#f49b96" : statusOk ? "#9fe2b3" : "#dfc38d";
     return [
-      '<svg class="stage" viewBox="0 0 520 400" preserveAspectRatio="xMidYMid meet" role="img" aria-label="', escapeHtml(t.settings), '">',
+      '<svg class="stage" viewBox="0 0 520 422" preserveAspectRatio="xMidYMid meet" role="group" aria-label="', escapeHtml(t.settings), '">',
       '<defs>',
       '<linearGradient id="epMetal" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#89939e"/><stop offset=".25" stop-color="#414b56"/><stop offset=".7" stop-color="#242b33"/><stop offset="1" stop-color="#5a6773"/></linearGradient>',
       '<linearGradient id="epPanel" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#536c82"/><stop offset="1" stop-color="#1b2b3b"/></linearGradient>',
@@ -281,20 +298,34 @@
       '<text data-label="output-value" x="512" y="289" text-anchor="end" font-size="23" fill="var(--ep-battery)" font-weight="650">',
       outputTxt, ' <tspan font-size="12">W</tspan></text>',
       '<text data-label="output-label" x="512" y="310" text-anchor="end" class="muted">', escapeHtml(t.output), '</text>',
-      '<g data-icon="house" transform="translate(260 288) scale(' + houseScale + ') translate(0 -3)" filter="url(#epShadow)">',
+      '<g data-icon="house" transform="translate(260 308) scale(' + houseScale + ') translate(0 -3)" filter="url(#epShadow)">',
       '<path d="M-25 0 0-23 25 0H19V29H-19V0Z" fill="url(#epHouse)" stroke="#9abda7"/>',
       '<path d="M-5 12H5V29H-5Z" fill="#243930"/>',
       '<rect x="-15" y="5" width="7" height="8" rx="1" fill="#d0edc8"/><rect x="8" y="5" width="7" height="8" rx="1" fill="#d0edc8"/>',
       '</g>',
-      '<text data-label="home-value" x="260" y="353" text-anchor="middle" class="value home-value">', houseTxt,
+      '<text data-label="home-value" x="260" y="373" text-anchor="middle" class="value home-value">', houseTxt,
       ' <tspan font-size="12">W</tspan></text>',
-      '<text data-fit-width="168" data-label="home-label" x="260" y="376" text-anchor="middle" class="muted">', escapeHtml(t.home), '</text>',
-      '<g data-timer="charge" transform="translate(66 332)"><rect width="104" height="59" rx="9" fill="#13211d" stroke="#3b5f4b"/>',
+      '<text data-fit-width="168" data-label="home-label" x="260" y="396" text-anchor="middle" class="muted">', escapeHtml(t.home), '</text>',
+      '<g data-timer="charge" transform="translate(66 354)"><rect width="104" height="59" rx="9" fill="#13211d" stroke="#3b5f4b"/>',
       '<text data-fit-width="92" x="52" y="20" text-anchor="middle" font-size="11" fill="#91d3aa">', escapeHtml(t.chargeTime), '</text>',
       '<text data-fit-width="92" x="52" y="44" text-anchor="middle" font-size="15" font-weight="600" fill="#91d3aa">', escapeHtml(chargeTime), '</text></g>',
-      '<g data-timer="discharge" transform="translate(350 332)"><rect width="104" height="59" rx="9" fill="#261b20" stroke="#6a424d"/>',
+      '<g data-timer="discharge" transform="translate(350 354)"><rect width="104" height="59" rx="9" fill="#261b20" stroke="#6a424d"/>',
       '<text data-fit-width="92" x="52" y="20" text-anchor="middle" font-size="11" fill="#e7a4aa">', escapeHtml(t.dischargeTime), '</text>',
       '<text data-fit-width="92" x="52" y="44" text-anchor="middle" font-size="15" font-weight="600" fill="#e7a4aa">', escapeHtml(dischargeTime), '</text></g>',
+      // Invisible hit areas cover each icon, its value and label or the whole
+      // relevant row. Every configured entity has exactly one independent target.
+      sensorHit("grid_status", sensorId(c, "grid_status"), t.gridStatus, 5, 7, 177, 36),
+      sensorHit("price", sensorId(c, "price"), t.priceSensor, 5, 43, 177, 58),
+      sensorHit("charging_speed", sensorId(c, "charging_speed"), t.chargeRate, 315, 7, 200, 36),
+      sensorHit("backup_reserve", sensorId(c, "backup_reserve"), t.backupReserve, 315, 43, 200, 27),
+      sensorHit("cell_temperature", sensorId(c, "cell_temperature"), t.cellTemp, 315, 70, 200, 31),
+      sensorHit("solar", c?.entities?.pv?.entity, t.solarPower, 190, 0, 120, 124),
+      sensorHit("grid", c?.entities?.grid?.entity, t.gridPower, 0, 140, 160, 143),
+      sensorHit("battery_soc", sensorId(c, "battery_soc"), t.batteryLevel, 390, 137, 130, 125),
+      sensorHit("output", outputEntity, t.batteryOutput, 350, 262, 170, 65),
+      sensorHit("home", c?.entities?.home?.entity, t.housePower, 174, 267, 172, 147),
+      sensorHit("charge_time", sensorId(c, "charge_time"), t.chargeTimer, 66, 354, 104, 59),
+      sensorHit("discharge_time", sensorId(c, "discharge_time"), t.dischargeTimer, 350, 354, 104, 59),
       '</svg>'
     ].join("");
   }
@@ -310,7 +341,7 @@
       if (!cells.length) return "";
       return '<section class="stat-group"><div class="stat-head ' + group.id + '">' + escapeHtml(group.label) + '</div>' +
         '<div class="stat-cells">' + cells.map(([key, title]) =>
-          '<div class="stat-cell"><div class="stat-label">' + escapeHtml(title) + '</div>' +
+          '<div class="stat-cell"' + sensorAttrs(key, c.statistics[key], group.label + " — " + title) + '><div class="stat-label">' + escapeHtml(title) + '</div>' +
           '<div class="stat-value ' + group.id + '">' +
           energyText(numberOf(hass, c.statistics[key]), lang) +
           ' <small>kWh</small></div></div>'
@@ -329,6 +360,10 @@
     constructor() {
       super();
       this.attachShadow({mode: "open"});
+      this.shadowRoot.addEventListener("click", event => this._sensorAction(event));
+      this.shadowRoot.addEventListener("keydown", event => {
+        if (event.key === "Enter" || event.key === " ") this._sensorAction(event);
+      });
       this._config = EcoPulseCard.getStubConfig();
       this._hass = null;
       this._lastSnapshot = "";
@@ -348,6 +383,20 @@
     connectedCallback() { this._render(); this._fitText(); }
     getCardSize() { return Math.max(1, Math.ceil((Number(this._config.height) || 460) / 50)); }
 
+    _sensorAction(event) {
+      const target = event.target?.closest?.("[data-entity]");
+      const entity = target?.getAttribute("data-entity");
+      if (!entity) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.repeat) return;
+      this.dispatchEvent(new CustomEvent("hass-action", {
+        bubbles: true,
+        composed: true,
+        detail: {config: {entity, tap_action: {action: "more-info"}}, action: "tap"}
+      }));
+    }
+
     _render() {
       if (!this.shadowRoot || !this._config) return;
       const c = this._config, lang = languageOf(c);
@@ -361,6 +410,7 @@
       const height = dimension(c.height, 460);
       const relevant = FIELDS.map(([path]) => {
         let entity = getPath(c, path);
+        if (!entity && path === "entities.battery.0.entity") entity = c.entities?.battery?.entity;
         if (!entity && path.startsWith("sensors.")) entity = sensorId(c, path.slice(8));
         return [entity, entity ? this._hass?.states?.[entity]?.state : null];
       });
@@ -372,8 +422,13 @@
       const html = '<style>' + CARD_CSS + '</style>' +
         '<ha-card class="' + theme + " " + move + '" style="--ep-width:' + width + ';--ep-height:' + height + 'px;--ep-text-scale:' + scalePercent(c.text_scale) / 100 + '">' +
         '<div class="stage-wrap">' + svgView(c, this._hass, lang) + '</div>' + statsPanel(c, this._hass, lang) + '</ha-card>';
+      const focused = this.shadowRoot.activeElement?.getAttribute("data-sensor");
       this.shadowRoot.innerHTML = html;
       this._fitText();
+      if (focused) {
+        const match = Array.from(this.shadowRoot.querySelectorAll("[data-sensor]")).find(node => node.getAttribute("data-sensor") === focused);
+        match?.focus({preventScroll: true});
+      }
     }
 
     _fitText() {
