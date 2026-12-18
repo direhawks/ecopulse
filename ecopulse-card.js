@@ -327,8 +327,14 @@
     _render() {
       if (!this.shadowRoot || !this._config) return;
       const c = this._config, lang = languageOf(c);
-      const width = Math.min(3200, Math.max(300, Number(c.width) || 760));
-      const height = Math.min(2400, Math.max(240, Number(c.height) || 420));
+      // Dimensions are user-defined. The SVG viewBox scales uniformly (meet),
+      // so even very wide/tall cards never distort the visual components.
+      const dimension = (value, fallback) => {
+        const n = Number(value);
+        return Number.isFinite(n) && n > 0 ? Math.round(n) : fallback;
+      };
+      const width = dimension(c.width, 760);
+      const height = dimension(c.height, 420);
       const relevant = FIELDS.map(([path]) => {
         let entity = getPath(c, path);
         if (!entity && path.startsWith("sensors.")) entity = sensorId(c, path.slice(8));
