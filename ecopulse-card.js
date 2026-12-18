@@ -1,6 +1,5 @@
 /* EcoPulse: standalone Home Assistant energy-flow card.
- * Copyright (c) EcoPulse contributors. No code imported from Compact Power Card.
- * Released under the MIT license.
+ * Copyright (c) 2026 EcoPulse contributors. MIT license.
  */
 (() => {
   "use strict";
@@ -106,8 +105,8 @@
     return state === null || state === "unknown" || state === "unavailable" || state === "" ? fallback : String(state);
   };
 
-  // Backward-compatible mapping for the user's existing EcoCard configuration.
-  // Sensor categories are determined by configured MDI icons, never by private entity IDs.
+  // Map legacy YAML labels onto explicit EcoPulse sensor fields for easy migration.
+  // Identify optional sensors by their configured MDI icons, not entity IDs.
   const legacySensor = (c, category) => {
     const gridLabels = c?.entities?.grid?.labels || [];
     const batteryLabels = c?.battery_labels || [];
@@ -142,6 +141,7 @@
     ".value{fill:var(--ep-fg);font:600 19px system-ui,sans-serif;}",
     ".stat-row{display:flex;gap:10px;flex:0 0 auto;min-height:0;min-width:0;}",
     "@container ecopulse (max-width:560px){.stat-row{flex-direction:column}.stat-group{width:100%}}",
+    "@container ecopulse (max-width:330px){.stat-cells{flex-direction:column;gap:6px}.stat-value{font-size:15px}}",
     ".stat-group{box-sizing:border-box;flex:1 1 0;min-width:0;background:#ffffff07;border:1px solid var(--ep-panel-border);",
     "padding:9px 12px;border-radius:11px;}",
     ".light .stat-group{background:#ffffffa8;}",
