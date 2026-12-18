@@ -1,0 +1,440 @@
+/* EcoPulse: standalone Home Assistant energy-flow card.
+ * Copyright (c) 2026 EcoPulse contributors. MIT license.
+ */
+(() => {
+  "use strict";
+
+  const TRANSLATIONS = {
+    da: {
+      solar: "Solceller", grid: "Elnet", netImport: "NETIMPORT", netExport: "NETEKSPORT",
+      home: "HUSFORBRUG", output: "ECOFLOW OUTPUT", price: "AKTUEL ELPRIS",
+      gridOk: "NET OK", gridOffline: "NET AFBRUDT", unavailable: "Ikke tilgængelig",
+      chargeSpeed: "Ladehastighed", reserve: "Backupreserve", temperature: "Temperatur",
+      chargeTime: "OPLADNING", dischargeTime: "AFLADNING", charge: "Opladning",
+      discharge: "Afladning", solarProduction: "SOLPRODUKTION", gridConsumption: "FORBRUG FRA ELNET",
+      today: "I dag", last30: "Seneste 30 dage", batteryLevel: "Batteriniveau",
+      lang: "Sprog", width: "Kortets bredde (px)", height: "Kortets højde (px)",
+      settings: "EcoPulse-indstillinger", powerEntities: "Effektsensorer",
+      accessorySensors: "Supplerende sensorer", energyStats: "Energistatistik (kWh)",
+      panelSettings: "Visning", gridPower: "Elnettets effekt", solarPower: "Solcelleeffekt",
+      batteryOutput: "EcoFlow-effekt", housePower: "Husforbrug",
+      priceSensor: "Elpris", gridStatus: "Netstatus", chargeRate: "Ladehastighed",
+      backupReserve: "Backupreserve", cellTemp: "Batteritemperatur",
+      chargeTimer: "Opladningstid", dischargeTimer: "Afladningstid",
+      solarToday: "Solproduktion i dag", solar30: "Solproduktion, 30 dage",
+      gridToday: "Netforbrug i dag", grid30: "Netforbrug, 30 dage",
+      showLogo: "Vis EcoFlow-logo", showFlows: "Animér energiflow",
+      theme: "Farvetema", themeDark: "Mørkt", themeLight: "Lyst",
+      note: "Kortets bredde og højde er faste. Ikke-valgte energisensorer skjules.",
+      statusUnknown: "NETSTATUS UKENDT"
+    },
+    en: {
+      solar: "Solar", grid: "Grid", netImport: "GRID IMPORT", netExport: "GRID EXPORT",
+      home: "HOME CONSUMPTION", output: "ECOFLOW OUTPUT", price: "ELECTRICITY PRICE",
+      gridOk: "GRID OK", gridOffline: "GRID OFFLINE", unavailable: "Unavailable",
+      chargeSpeed: "Charging speed", reserve: "Backup reserve", temperature: "Temperature",
+      chargeTime: "CHARGING", dischargeTime: "DISCHARGING", charge: "Charging",
+      discharge: "Discharging", solarProduction: "SOLAR PRODUCTION", gridConsumption: "GRID CONSUMPTION",
+      today: "Today", last30: "Last 30 days", batteryLevel: "Battery level",
+      lang: "Language", width: "Card width (px)", height: "Card height (px)",
+      settings: "EcoPulse settings", powerEntities: "Power sensors",
+      accessorySensors: "Additional sensors", energyStats: "Energy statistics (kWh)",
+      panelSettings: "Appearance", gridPower: "Grid power", solarPower: "Solar power",
+      batteryOutput: "EcoFlow power", housePower: "Home consumption",
+      priceSensor: "Electricity price", gridStatus: "Grid status", chargeRate: "Charging speed",
+      backupReserve: "Backup reserve", cellTemp: "Battery temperature",
+      chargeTimer: "Time to charge", dischargeTimer: "Time to discharge",
+      solarToday: "Solar production today", solar30: "Solar production, 30 days",
+      gridToday: "Grid consumption today", grid30: "Grid consumption, 30 days",
+      showLogo: "Show EcoFlow logo", showFlows: "Animate energy flow",
+      theme: "Color theme", themeDark: "Dark", themeLight: "Light",
+      note: "Card width and height are fixed. Unconfigured energy sensors are hidden.",
+      statusUnknown: "GRID STATUS UNKNOWN"
+    }
+  };
+
+  const FIELDS = [
+    ["entities.pv.entity", "solarPower", "power"],
+    ["entities.grid.entity", "gridPower", "power"],
+    ["entities.battery.0.entity", "batteryOutput", "power"],
+    ["entities.home.entity", "housePower", "power"],
+    ["sensors.battery_soc", "batteryLevel", "extra"],
+    ["sensors.price", "priceSensor", "extra"],
+    ["sensors.grid_status", "gridStatus", "extra"],
+    ["sensors.charging_speed", "chargeRate", "extra"],
+    ["sensors.backup_reserve", "backupReserve", "extra"],
+    ["sensors.cell_temperature", "cellTemp", "extra"],
+    ["sensors.charge_time", "chargeTimer", "extra"],
+    ["sensors.discharge_time", "dischargeTimer", "extra"],
+    ["statistics.solar_today", "solarToday", "stats"],
+    ["statistics.solar_30d", "solar30", "stats"],
+    ["statistics.grid_today", "gridToday", "stats"],
+    ["statistics.grid_30d", "grid30", "stats"]
+  ];
+
+  const escapeHtml = (v) => String(v ?? "")
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+
+  const getPath = (object, path) => path.split(".").reduce((o, key) => o?.[key], object);
+  const putPath = (obj, path, value) => {
+    const parts = path.split(".");
+    let node = obj;
+    for (let i = 0; i < parts.length - 1; i++) {
+      const part = parts[i], nextIsIndex = /^\d+$/.test(parts[i + 1]);
+      if (node[part] == null) node[part] = nextIsIndex ? [] : {};
+      node = node[part];
+    }
+    node[parts[parts.length - 1]] = value;
+  };
+  const cleanNumber = (value) => {
+    if (value === null || value === undefined || value === "" || value === "unknown" || value === "unavailable") return null;
+    const n = Number(String(value).replace(",", "."));
+    return Number.isFinite(n) ? n : null;
+  };
+  const actualState = (hass, entity) => entity && hass?.states?.[entity]?.state !== undefined
+    ? hass.states[entity].state : null;
+  const numberOf = (hass, entity) => cleanNumber(actualState(hass, entity));
+  const languageOf = (c) => c?.language === "en" ? "en" : "da";
+  const nf = (n, lang, decimals = 0) => n === null
+    ? "–" : new Intl.NumberFormat(lang === "da" ? "da-DK" : "en-GB", {maximumFractionDigits: decimals, minimumFractionDigits: decimals}).format(n);
+  const powerText = (n, lang) => n === null ? "–" : nf(Math.abs(n), lang, Math.abs(n) < 10 && n !== 0 ? 1 : 0);
+  const energyText = (n, lang) => nf(n, lang, 2);
+  const stringValue = (hass, id, fallback = "–") => {
+    const state = actualState(hass, id);
+    return state === null || state === "unknown" || state === "unavailable" || state === "" ? fallback : String(state);
+  };
+
+  // Map legacy YAML labels onto explicit EcoPulse sensor fields for easy migration.
+  // Identify optional sensors by their configured MDI icons, not entity IDs.
+  const legacySensor = (c, category) => {
+    const gridLabels = c?.entities?.grid?.labels || [];
+    const batteryLabels = c?.entities?.battery_labels || c?.battery_labels || [];
+    const devices = c?.entities?.devices || c?.devices || [];
+    const groups = {
+      price: [gridLabels, /cash|currency|money/i],
+      grid_status: [gridLabels, /lightning|transmission|grid/i],
+      charging_speed: [batteryLabels, /speedometer/i],
+      backup_reserve: [batteryLabels, /brake-alert|shield/i],
+      cell_temperature: [batteryLabels, /heat-wave|thermometer/i],
+      charge_time: [devices, /battery-positive/i],
+      discharge_time: [devices, /battery-negative/i]
+    };
+    const [items, pattern] = groups[category] || [[], /a^/];
+    return Array.isArray(items) ? items.find(item => pattern.test(item?.icon || ""))?.entity : undefined;
+  };
+  const sensorId = (c, key) => c?.sensors?.[key] ?? legacySensor(c, key);
+
+  const CARD_CSS = [
+    ":host{display:block;box-sizing:border-box;}",
+    "ha-card{box-sizing:border-box;display:flex;flex-direction:column;gap:8px;position:relative;container-type:inline-size;container-name:ecopulse;",
+    "width:var(--ep-width);height:var(--ep-height);padding:11px 12px;overflow:auto;",
+    "border-radius:18px;border:1px solid var(--ep-border);color:var(--ep-fg);",
+    "background:linear-gradient(145deg,var(--ep-top),var(--ep-bottom));box-shadow:0 12px 30px #00000023;}",
+    "ha-card.dark{--ep-top:#2c3037;--ep-bottom:#13171c;--ep-fg:#e9eef4;--ep-muted:#9ca6b2;--ep-border:#414a53;",
+    "--ep-panel:#11161b;--ep-panel-border:#414a53;--ep-grid:#79c7ff;--ep-battery:#9fe8b7;}",
+    "ha-card.light{--ep-top:#f4f6f8;--ep-bottom:#e2e8ee;--ep-fg:#202e3a;--ep-muted:#586978;--ep-border:#b4c1ce;",
+    "--ep-panel:#ffffff;--ep-panel-border:#c3ced8;--ep-grid:#157ab8;--ep-battery:#14895a;}",
+    ".stage-wrap{flex:1 1 auto;min-height:min(100px,25cqw);min-width:0;display:grid;place-items:center;overflow:hidden;}",
+    ".stage{width:100%;height:100%;min-height:0;max-height:100%;display:block;overflow:visible;}",
+    ".muted{fill:var(--ep-muted);font:10px system-ui,sans-serif;letter-spacing:.5px;}",
+    ".value{fill:var(--ep-fg);font:600 19px system-ui,sans-serif;}",
+    ".stat-row{display:flex;gap:10px;flex:0 0 auto;min-height:0;min-width:0;}",
+    "@container ecopulse (max-width:560px){.stat-row{flex-direction:column}.stat-group{width:100%}}",
+    "@container ecopulse (max-width:330px){.stat-cells{flex-direction:column;gap:6px}.stat-value{font-size:15px}}",
+    ".stat-group{box-sizing:border-box;flex:1 1 0;min-width:0;background:#ffffff07;border:1px solid var(--ep-panel-border);",
+    "padding:9px 12px;border-radius:11px;}",
+    ".light .stat-group{background:#ffffffa8;}",
+    ".stat-head{font-size:10px;font-weight:650;letter-spacing:1px;margin-bottom:8px;}",
+    ".stat-head.solar{color:#d8b06d}.stat-head.grid{color:var(--ep-grid)}",
+    ".stat-cells{display:flex;gap:14px;}",
+    ".stat-cell{min-width:0;flex:1 1 0;}",
+    ".stat-label{color:var(--ep-muted);font-size:10px;white-space:nowrap;}",
+    ".stat-value{font-size:19px;font-weight:650;white-space:nowrap;letter-spacing:-.3px;}",
+    ".stat-value small{font-size:10px;font-weight:400}.stat-value.solar{color:#dfb974}.stat-value.grid{color:var(--ep-grid)}",
+    ".flow-track{fill:none;stroke-width:6;stroke-linecap:round;opacity:.22}",
+    ".flow-active{fill:none;stroke-width:3;stroke-linecap:round;stroke-dasharray:6 21;animation:ep-flow 1.65s linear infinite;}",
+    ".no-motion .flow-active{animation:none;stroke-dasharray:none}",
+    "@media(prefers-reduced-motion:reduce){.flow-active{animation:none;stroke-dasharray:none}}",
+    "@keyframes ep-flow{to{stroke-dashoffset:-54}}",
+    ".screen-text{font:650 13px system-ui,sans-serif;}",
+    ".status{font:650 12px system-ui,sans-serif;}",
+    ".panel-bg{fill:var(--ep-panel);stroke:var(--ep-panel-border);stroke-width:1.5}",
+    ".value-accent{fill:var(--ep-grid)}.battery-accent{fill:var(--ep-battery)}",
+    ".stage .padded{paint-order:stroke;stroke-width:.4}",
+    ".empty-data{color:var(--ep-muted)}"
+  ].join("");
+
+  function flowPath(id, path, active, color, reverse = false) {
+    return '<path class="flow-track" stroke="' + color + '" d="' + path + '"/>' +
+      (active ? '<path data-flow="' + id + '" class="flow-active" stroke="' + color +
+      '" d="' + (reverse ? reversePath(id) : path) + '"/>' : "");
+  }
+  function reversePath(id) {
+    // Reverse path for grid export. Direction is encoded in the path itself.
+    return id === "grid" ? "M647 153H92" : "";
+  }
+
+  function svgView(c, hass, lang) {
+    const t = TRANSLATIONS[lang];
+    const rawSolar = numberOf(hass, c?.entities?.pv?.entity);
+    const solar = rawSolar === null ? null : Math.max(0, rawSolar * (c?.entities?.pv?.invert_state_values ? -1 : 1));
+    const rawGrid = numberOf(hass, c?.entities?.grid?.entity);
+    const grid = rawGrid === null ? null : rawGrid * (c?.entities?.grid?.invert_state_values ? -1 : 1);
+    const house = numberOf(hass, c?.entities?.home?.entity);
+    const batteryEntry = Array.isArray(c?.entities?.battery) ? c.entities.battery[0] : c?.entities?.battery;
+    const output = numberOf(hass, batteryEntry?.entity) ?? house;
+    const percentage = numberOf(hass, sensorId(c, "battery_soc"));
+    const validSoc = percentage === null ? null : Math.max(0, Math.min(100, percentage));
+    const pctColor = validSoc === null ? "#8ba6a2" : validSoc <= 20 ? "#ef8884" : validSoc <= 40 ? "#efd083" : "#98ecc0";
+    const price = numberOf(hass, sensorId(c, "price"));
+    const reserve = numberOf(hass, sensorId(c, "backup_reserve"));
+    const rate = numberOf(hass, sensorId(c, "charging_speed"));
+    const temperature = numberOf(hass, sensorId(c, "cell_temperature"));
+    const chargeTime = stringValue(hass, sensorId(c, "charge_time"));
+    const dischargeTime = stringValue(hass, sensorId(c, "discharge_time"));
+    const statusState = stringValue(hass, sensorId(c, "grid_status"), "").toLowerCase();
+    const statusOk = /^(grid ok|net ok|online|on|connected|true|ok)$/.test(statusState);
+    const statusBad = /^(offline|off|disconnected|grid fail|net afbrudt|false)$/.test(statusState);
+    const hasStatus = Boolean(sensorId(c, "grid_status"));
+    const gridStatus = !hasStatus ? t.statusUnknown :
+      statusOk ? t.gridOk : statusBad ? t.gridOffline : statusState ? stringValue(hass, sensorId(c, "grid_status")) : t.statusUnknown;
+    const lineSolar = "M380 91V102Q380 111 390 111H667V126";
+    const lineGrid = "M92 153H647";
+    const lineHome = "M647 180H404Q380 180 380 205";
+    const batteryNum = validSoc !== null ? nf(validSoc, lang, validSoc % 1 ? 1 : 0) + "%" : "–";
+    const logo = c.show_logo === false ? "" : '<text x="38" y="20" text-anchor="middle" fill="#e1e9ed" font-size="9" font-style="italic" font-weight="800" letter-spacing=".15">ECOFLOW</text>';
+    const flowGrid = grid !== null && grid !== 0;
+    const solarTxt = powerText(solar, lang);
+    const houseTxt = powerText(house, lang);
+    const outputTxt = powerText(output, lang);
+    const gridTxt = powerText(grid, lang);
+    const activeStatusColor = statusBad ? "#f49b96" : statusOk ? "#9fe2b3" : "#dfc38d";
+    return [
+      '<svg class="stage" viewBox="0 0 760 278" preserveAspectRatio="xMidYMid meet" role="img" aria-label="', escapeHtml(t.settings), '">',
+      '<defs>',
+      '<linearGradient id="epMetal" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#89939e"/><stop offset=".25" stop-color="#414b56"/><stop offset=".7" stop-color="#242b33"/><stop offset="1" stop-color="#5a6773"/></linearGradient>',
+      '<linearGradient id="epPanel" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#536c82"/><stop offset="1" stop-color="#1b2b3b"/></linearGradient>',
+      '<linearGradient id="epHouse" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#9bbba9"/><stop offset="1" stop-color="#4c7b65"/></linearGradient>',
+      '<filter id="epShadow"><feDropShadow dx="2" dy="4" stdDeviation="3" flood-opacity=".35"/></filter>',
+      '</defs>',
+      '<rect class="panel-bg" x="5" y="5" width="214" height="73" rx="11"/>',
+      '<circle cx="21" cy="24" r="4" fill="', activeStatusColor, '"/>',
+      '<text x="34" y="28" class="status" fill="', activeStatusColor, '">', escapeHtml(gridStatus), '</text>',
+      '<text x="17" y="49" class="muted">', escapeHtml(t.price), '</text>',
+      '<text x="17" y="69" class="value">', price === null ? "–" : nf(price, lang, 2), ' <tspan font-size="11" font-weight="400">DKK/kWh</tspan></text>',
+      '<rect class="panel-bg" x="542" y="5" width="212" height="73" rx="11"/>',
+      '<text x="553" y="24" class="muted">', escapeHtml(t.chargeSpeed), '</text>',
+      '<text x="553" y="45" class="muted">', escapeHtml(t.reserve), '</text>',
+      '<text x="553" y="66" class="muted">', escapeHtml(t.temperature), '</text>',
+      '<g text-anchor="end" class="value" font-size="14"><text x="741" y="24">', rate === null ? "–" : nf(rate, lang), ' <tspan font-size="10">W</tspan></text>',
+      '<text x="741" y="45">', reserve === null ? "–" : nf(reserve, lang, 1), ' <tspan font-size="10">%</tspan></text>',
+      '<text x="741" y="66">', temperature === null ? "–" : nf(temperature, lang, 1), ' <tspan font-size="10">°C</tspan></text></g>',
+      '<text x="380" y="22" text-anchor="middle" font-size="21" font-weight="650" fill="#c6a86a">', solarTxt, ' <tspan font-size="12">W</tspan></text>',
+      '<g transform="translate(345 43)" filter="url(#epShadow)">',
+      '<path d="M5 0 44-12 69 9 25 24Z" fill="url(#epPanel)" stroke="#8999a8"/>',
+      '<path d="M19-4 44 18M31-8 57 13M13 8 57-5M21 18 65 5" stroke="#91a5b8" stroke-width=".8" fill="none"/>',
+      '<path d="M25 24v11m27-19v11" stroke="#8c959f" stroke-width="3"/></g>',
+      '<text x="380" y="92" text-anchor="middle" class="muted">', escapeHtml(t.solar.toUpperCase()), '</text>',
+      flowPath("solar", lineSolar, solar > 0, "#dbb56a"),
+      flowPath("grid", lineGrid, flowGrid, "#69bfff", grid > 0),
+      flowPath("home", lineHome, house !== null && house > 0, "#8ae6af"),
+      '<g transform="translate(35 120)" filter="url(#epShadow)" stroke="#a2c2d7" stroke-width="2.7" fill="none" stroke-linejoin="round">',
+      '<path d="M15 0 0 52M15 0l15 52M-3 15h36M-7 29h44M5 29l20 16M25 29 5 45M2 45h26"/></g>',
+      '<text x="9" y="209" font-size="25" fill="var(--ep-grid)" font-weight="650">', gridTxt,
+      ' <tspan font-size="13">W</tspan></text>',
+      '<text x="10" y="227" class="muted">', escapeHtml(grid === null || grid <= 0 ? t.netImport : t.netExport), '</text>',
+      '<g transform="translate(648 119)" filter="url(#epShadow)">',
+      '<path d="M0 10 16 0 92 0 76 10Z" fill="#89939d"/>',
+      '<path d="M76 10 92 0V79L76 90Z" fill="#232d35"/>',
+      '<rect y="10" width="76" height="80" rx="6" fill="url(#epMetal)" stroke="#68737d"/>',
+      logo,
+      '<rect x="7" y="23" width="62" height="38" rx="4" fill="#07181b" stroke="#6b857d"/>',
+      '<text x="38" y="44" text-anchor="middle" font-size="17" font-weight="650" fill="', pctColor, '">', escapeHtml(batteryNum), '</text>',
+      '<rect x="13" y="50" width="48" height="5" rx="2" fill="#30473f"/>',
+      '<rect x="14" y="51" width="', validSoc === null ? 0 : (46 * validSoc / 100).toFixed(2), '" height="3" rx="1" fill="', pctColor, '"/>',
+      '<path d="M12 67H64M12 72H64M12 77H64" stroke="#111a20" stroke-width="2"/>',
+      '<circle cx="38" cy="83" r="2" fill="#a0e9b5"/></g>',
+      '<text x="746" y="224" text-anchor="end" font-size="23" fill="var(--ep-battery)" font-weight="650">',
+      outputTxt, ' <tspan font-size="12">W</tspan></text>',
+      '<text x="746" y="239" text-anchor="end" class="muted">', escapeHtml(t.output), '</text>',
+      '<g transform="translate(380 211)" filter="url(#epShadow)">',
+      '<path d="M-25 0 0-23 25 0H19V29H-19V0Z" fill="url(#epHouse)" stroke="#9abda7"/>',
+      '<path d="M-5 12H5V29H-5Z" fill="#243930"/>',
+      '<rect x="-15" y="5" width="7" height="8" rx="1" fill="#d0edc8"/><rect x="8" y="5" width="7" height="8" rx="1" fill="#d0edc8"/>',
+      '</g>',
+      '<text x="380" y="260" text-anchor="middle" class="value" font-size="24">', houseTxt,
+      ' <tspan font-size="12">W</tspan></text>',
+      '<text x="380" y="275" text-anchor="middle" class="muted">', escapeHtml(t.home), '</text>',
+      '<g transform="translate(205 216)"><rect width="111" height="52" rx="9" fill="#13211d" stroke="#3b5f4b"/>',
+      '<text x="55" y="16" text-anchor="middle" font-size="10" fill="#91d3aa">', escapeHtml(t.chargeTime), '</text>',
+      '<text x="55" y="38" text-anchor="middle" font-size="15" font-weight="600" fill="#91d3aa">', escapeHtml(chargeTime), '</text></g>',
+      '<g transform="translate(445 216)"><rect width="111" height="52" rx="9" fill="#261b20" stroke="#6a424d"/>',
+      '<text x="55" y="16" text-anchor="middle" font-size="10" fill="#e7a4aa">', escapeHtml(t.dischargeTime), '</text>',
+      '<text x="55" y="38" text-anchor="middle" font-size="15" font-weight="600" fill="#e7a4aa">', escapeHtml(dischargeTime), '</text></g>',
+      '</svg>'
+    ].join("");
+  }
+
+  function statsPanel(c, hass, lang) {
+    const t = TRANSLATIONS[lang];
+    const all = [
+      {id: "solar", label: t.solarProduction, cells: [["solar_today", t.today], ["solar_30d", t.last30]]},
+      {id: "grid", label: t.gridConsumption, cells: [["grid_today", t.today], ["grid_30d", t.last30]]}
+    ];
+    const panels = all.map(group => {
+      const cells = group.cells.filter(([key]) => Boolean(c.statistics?.[key]));
+      if (!cells.length) return "";
+      return '<section class="stat-group"><div class="stat-head ' + group.id + '">' + escapeHtml(group.label) + '</div>' +
+        '<div class="stat-cells">' + cells.map(([key, title]) =>
+          '<div class="stat-cell"><div class="stat-label">' + escapeHtml(title) + '</div>' +
+          '<div class="stat-value ' + group.id + '">' +
+          energyText(numberOf(hass, c.statistics[key]), lang) +
+          ' <small>kWh</small></div></div>'
+        ).join("") + '</div></section>';
+    }).filter(Boolean);
+    return panels.length ? '<div class="stat-row">' + panels.join("") + '</div>' : "";
+  }
+
+  class EcoPulseCard extends HTMLElement {
+    static getStubConfig() {
+      return {type: "custom:ecopulse-card", language: "da", width: 760, height: 420,
+        entities: {pv: {}, grid: {}, home: {}, battery: [{}]}};
+    }
+    static getConfigElement() { return document.createElement("ecopulse-card-editor"); }
+    static getGridOptions() { return {columns: 12, min_columns: 6}; }
+    constructor() {
+      super();
+      this.attachShadow({mode: "open"});
+      this._config = EcoPulseCard.getStubConfig();
+      this._hass = null;
+      this._lastSnapshot = "";
+    }
+    setConfig(c) {
+      if (!c || (c.entities !== undefined && typeof c.entities !== "object"))
+        throw new Error("EcoPulse: 'entities' must be an object");
+      this._config = {...EcoPulseCard.getStubConfig(), ...c};
+      this._lastSnapshot = "";
+      this._render();
+    }
+    set hass(h) {
+      this._hass = h;
+      this._render();
+    }
+    get hass() { return this._hass; }
+    connectedCallback() { this._render(); }
+    getCardSize() { return Math.max(1, Math.ceil((Number(this._config.height) || 420) / 50)); }
+
+    _render() {
+      if (!this.shadowRoot || !this._config) return;
+      const c = this._config, lang = languageOf(c);
+      // Dimensions are user-defined. The SVG viewBox scales uniformly (meet),
+      // so even very wide/tall cards never distort the visual components.
+      const dimension = (value, fallback) => {
+        const n = Number(value);
+        return Number.isFinite(n) && n > 0 ? Math.round(n) : fallback;
+      };
+      const width = dimension(c.width, 760);
+      const height = dimension(c.height, 420);
+      const relevant = FIELDS.map(([path]) => {
+        let entity = getPath(c, path);
+        if (!entity && path.startsWith("sensors.")) entity = sensorId(c, path.slice(8));
+        return [entity, entity ? this._hass?.states?.[entity]?.state : null];
+      });
+      const snapshot = JSON.stringify([c, relevant]);
+      if (snapshot === this._lastSnapshot) return;
+      this._lastSnapshot = snapshot;
+      const theme = c.theme === "light" ? "light" : "dark";
+      const move = c.animate_flows === false ? "no-motion" : "";
+      const html = '<style>' + CARD_CSS + '</style>' +
+        '<ha-card class="' + theme + " " + move + '" style="--ep-width:' + width + 'px;--ep-height:' + height + 'px">' +
+        '<div class="stage-wrap">' + svgView(c, this._hass, lang) + '</div>' + statsPanel(c, this._hass, lang) + '</ha-card>';
+      this.shadowRoot.innerHTML = html;
+    }
+  }
+
+  const EDITOR_CSS = [
+    ":host{display:block;color:var(--primary-text-color);font-family:var(--paper-font-body1_-_font-family,system-ui)}",
+    ".section{font-size:13px;font-weight:650;margin:17px 0 7px;border-bottom:1px solid var(--divider-color,#aaa5);padding-bottom:5px}",
+    ".row{display:flex;align-items:center;gap:10px;margin:10px 0}",
+    ".row>*{flex:1;min-width:0}.row>label{flex:0 0 48%;font-size:12px}",
+    "input,select{box-sizing:border-box;border:1px solid var(--divider-color,#8a929b);background:var(--card-background-color,#fff);color:var(--primary-text-color,#222);border-radius:7px;padding:8px;width:100%;}",
+    "ha-entity-picker{display:block;width:100%}.note{font-size:12px;opacity:.7;line-height:1.4;margin-top:12px}"
+  ].join("");
+
+  class EcoPulseCardEditor extends HTMLElement {
+    constructor() {super(); this._config = EcoPulseCard.getStubConfig(); this._hass = null;}
+    setConfig(c) {this._config = JSON.parse(JSON.stringify(c || EcoPulseCard.getStubConfig()));this.render();}
+    set hass(h) {this._hass = h; if (!this.querySelectorAll("ha-entity-picker").length) this.render(); else this.querySelectorAll("ha-entity-picker").forEach(p => {p.hass=h;});}
+    get hass() {return this._hass;}
+    connectedCallback(){this.render();}
+    _change(path, value) {
+      const next = JSON.parse(JSON.stringify(this._config));
+      if (path === "language" || path === "theme" || path === "width" || path === "height" ||
+          path === "show_logo" || path === "animate_flows") next[path] = value;
+      else putPath(next, path, value);
+      this._config = next;
+      this.dispatchEvent(new CustomEvent("config-changed", {detail:{config:next},bubbles:true,composed:true}));
+      if (path === "language") this.render();
+    }
+    render() {
+      if (!this.isConnected) return;
+      const c=this._config, t=TRANSLATIONS[languageOf(c)];
+      const section = (name) => '<div class="section">' + escapeHtml(name) + '</div>';
+      const textInput = (path, label, value, type = "text") =>
+        '<div class="row"><label for="' + path + '">' + escapeHtml(label) +
+        '</label><input id="' + path + '" data-input="' + path + '" type="' + type +
+        '" value="' + escapeHtml(value) + '"></div>';
+      const choices = '<div class="row"><label>' + t.lang +
+        '</label><select data-input="language"><option value="da"' +
+        (languageOf(c) === "da" ? " selected" : "") + '>Dansk</option><option value="en"' +
+        (languageOf(c) === "en" ? " selected" : "") + '>English</option></select></div>' +
+        '<div class="row"><label>' + t.theme +
+        '</label><select data-input="theme"><option value="dark"' +
+        (c.theme !== "light" ? " selected" : "") + '>' + t.themeDark + '</option><option value="light"' +
+        (c.theme === "light" ? " selected" : "") + '>' + t.themeLight + '</option></select></div>';
+      const toggle = (path, label, fallback) =>
+        '<div class="row"><label>' + escapeHtml(label) + '</label><input data-checkbox="' +
+        path + '" type="checkbox"' + (c[path] !== false && fallback ? " checked" : c[path] === true ? " checked" : "") + '></div>';
+      let markup = '<style>' + EDITOR_CSS + '</style>' + section(t.panelSettings) + choices +
+        textInput("width", t.width, c.width ?? 760, "number") +
+        textInput("height", t.height, c.height ?? 420, "number") +
+        toggle("show_logo", t.showLogo, true) + toggle("animate_flows", t.showFlows, true);
+      for (const [group, title] of [["power",t.powerEntities],["extra",t.accessorySensors],["stats",t.energyStats]]) {
+        markup += section(title);
+        for (const [path, key, grp] of FIELDS) if (grp === group) {
+          markup += '<div class="row"><label>' + escapeHtml(t[key]) +
+            '</label><ha-entity-picker data-entity="' + path + '"></ha-entity-picker></div>';
+        }
+      }
+      markup += '<p class="note">' + escapeHtml(t.note) + '</p>';
+      this.innerHTML = markup;
+      this.querySelectorAll("ha-entity-picker").forEach(p => {
+        const path = p.getAttribute("data-entity");
+        p.hass = this._hass;
+        p.value = getPath(c,path) ?? (path.startsWith("sensors.") ? sensorId(c,path.slice(8)) : "") ?? "";
+        p.addEventListener("value-changed", event => this._change(path,event.detail?.value || ""));
+      });
+      this.querySelectorAll("[data-input]").forEach(el => {
+        el.addEventListener("change", event => {
+          const path = event.currentTarget.getAttribute("data-input");
+          const value = path === "width" || path === "height"
+            ? Math.round(Number(event.currentTarget.value)) : event.currentTarget.value;
+          this._change(path,value);
+        });
+      });
+      this.querySelectorAll("[data-checkbox]").forEach(el =>
+        el.addEventListener("change",event =>
+          this._change(event.currentTarget.getAttribute("data-checkbox"),Boolean(event.currentTarget.checked))));
+    }
+  }
+
+  if (!customElements.get("ecopulse-card")) customElements.define("ecopulse-card", EcoPulseCard);
+  if (!customElements.get("ecopulse-card-editor")) customElements.define("ecopulse-card-editor", EcoPulseCardEditor);
+  window.customCards = window.customCards || [];
+  if (!window.customCards.some(card => card.type === "ecopulse-card")) {
+    window.customCards.push({type: "ecopulse-card",name: "EcoPulse",
+      description: "Energy-flow dashboard with EcoFlow monitoring and Danish / English labels",
+      preview: true});
+  }
+})();
