@@ -128,7 +128,7 @@
 
   const CARD_CSS = [
     ":host{display:block;box-sizing:border-box;}",
-    "ha-card{box-sizing:border-box;display:flex;flex-direction:column;gap:8px;position:relative;",
+    "ha-card{box-sizing:border-box;display:flex;flex-direction:column;gap:8px;position:relative;container-type:inline-size;container-name:ecopulse;",
     "width:var(--ep-width);height:var(--ep-height);padding:11px 12px;overflow:auto;",
     "border-radius:18px;border:1px solid var(--ep-border);color:var(--ep-fg);",
     "background:linear-gradient(145deg,var(--ep-top),var(--ep-bottom));box-shadow:0 12px 30px #00000023;}",
@@ -136,10 +136,12 @@
     "--ep-panel:#11161b;--ep-panel-border:#414a53;--ep-grid:#79c7ff;--ep-battery:#9fe8b7;}",
     "ha-card.light{--ep-top:#f4f6f8;--ep-bottom:#e2e8ee;--ep-fg:#202e3a;--ep-muted:#586978;--ep-border:#b4c1ce;",
     "--ep-panel:#ffffff;--ep-panel-border:#c3ced8;--ep-grid:#157ab8;--ep-battery:#14895a;}",
-    ".stage{width:100%;flex:1 1 0;min-height:180px;display:block;overflow:visible;}",
+    ".stage-wrap{flex:1 1 auto;min-height:0;min-width:0;display:grid;place-items:center;overflow:hidden;}",
+    ".stage{width:100%;height:100%;min-height:0;max-height:100%;display:block;overflow:visible;}",
     ".muted{fill:var(--ep-muted);font:10px system-ui,sans-serif;letter-spacing:.5px;}",
     ".value{fill:var(--ep-fg);font:600 19px system-ui,sans-serif;}",
-    ".stat-row{display:flex;gap:10px;flex-shrink:0;min-height:0;}",
+    ".stat-row{display:flex;gap:10px;flex:0 0 auto;min-height:0;min-width:0;}",
+    "@container ecopulse (max-width:560px){.stat-row{flex-direction:column}.stat-group{width:100%}}",
     ".stat-group{box-sizing:border-box;flex:1 1 0;min-width:0;background:#ffffff07;border:1px solid var(--ep-panel-border);",
     "padding:9px 12px;border-radius:11px;}",
     ".light .stat-group{background:#ffffffa8;}",
@@ -202,7 +204,7 @@
     const lineGrid = "M92 153H647";
     const lineHome = "M647 180H404Q380 180 380 205";
     const batteryNum = validSoc !== null ? nf(validSoc, lang, validSoc % 1 ? 1 : 0) + "%" : "–";
-    const logo = c.show_logo === false ? "" : '<text x="694" y="115" text-anchor="middle" fill="#e1e9ed" font-size="9" font-style="italic" font-weight="800" letter-spacing=".15">ECOFLOW</text>';
+    const logo = c.show_logo === false ? "" : '<text x="38" y="20" text-anchor="middle" fill="#e1e9ed" font-size="9" font-style="italic" font-weight="800" letter-spacing=".15">ECOFLOW</text>';
     const flowGrid = grid !== null && grid !== 0;
     const solarTxt = powerText(solar, lang);
     const houseTxt = powerText(house, lang);
@@ -236,13 +238,13 @@
       '<path d="M25 24v11m27-19v11" stroke="#8c959f" stroke-width="3"/></g>',
       '<text x="380" y="92" text-anchor="middle" class="muted">', escapeHtml(t.solar.toUpperCase()), '</text>',
       flowPath("solar", lineSolar, solar > 0, "#dbb56a"),
-      flowPath("grid", lineGrid, flowGrid, "#69bfff", grid < 0),
+      flowPath("grid", lineGrid, flowGrid, "#69bfff", grid > 0),
       flowPath("home", lineHome, house !== null && house > 0, "#8ae6af"),
       '<g transform="translate(35 120)" filter="url(#epShadow)" stroke="#a2c2d7" stroke-width="2.7" fill="none" stroke-linejoin="round">',
       '<path d="M15 0 0 52M15 0l15 52M-3 15h36M-7 29h44M5 29l20 16M25 29 5 45M2 45h26"/></g>',
       '<text x="9" y="209" font-size="25" fill="var(--ep-grid)" font-weight="650">', gridTxt,
       ' <tspan font-size="13">W</tspan></text>',
-      '<text x="10" y="227" class="muted">', escapeHtml(grid === null || grid >= 0 ? t.netImport : t.netExport), '</text>',
+      '<text x="10" y="227" class="muted">', escapeHtml(grid === null || grid <= 0 ? t.netImport : t.netExport), '</text>',
       '<g transform="translate(648 119)" filter="url(#epShadow)">',
       '<path d="M0 10 16 0 92 0 76 10Z" fill="#89939d"/>',
       '<path d="M76 10 92 0V79L76 90Z" fill="#232d35"/>',
@@ -340,7 +342,7 @@
       const move = c.animate_flows === false ? "no-motion" : "";
       const html = '<style>' + CARD_CSS + '</style>' +
         '<ha-card class="' + theme + " " + move + '" style="--ep-width:' + width + 'px;--ep-height:' + height + 'px">' +
-        svgView(c, this._hass, lang) + statsPanel(c, this._hass, lang) + '</ha-card>';
+        '<div class="stage-wrap">' + svgView(c, this._hass, lang) + '</div>' + statsPanel(c, this._hass, lang) + '</ha-card>';
       this.shadowRoot.innerHTML = html;
     }
   }
