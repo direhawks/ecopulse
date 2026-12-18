@@ -13,7 +13,7 @@
       chargeTime: "OPLADNING", dischargeTime: "AFLADNING", charge: "Opladning",
       discharge: "Afladning", solarProduction: "SOLPRODUKTION", gridConsumption: "FORBRUG FRA ELNET",
       today: "I dag", last30: "Seneste 30 dage", batteryLevel: "Batteriniveau",
-      lang: "Sprog", width: "Kortets bredde (px)", height: "Kortets højde (px)",
+      lang: "Sprog", width: "Kortets bredde (px)", widthMode: "Bredde", autoWidth: "Automatisk (kolonnebredde)", manualWidth: "Manuel (px)", invertGrid: "Vend elnettets fortegn", height: "Kortets højde (px)",
       settings: "EcoPulse-indstillinger", powerEntities: "Effektsensorer",
       accessorySensors: "Supplerende sensorer", energyStats: "Energistatistik (kWh)",
       panelSettings: "Visning", gridPower: "Elnettets effekt", solarPower: "Solcelleeffekt",
@@ -25,7 +25,7 @@
       gridToday: "Netforbrug i dag", grid30: "Netforbrug, 30 dage",
       showLogo: "Vis EcoFlow-logo", showFlows: "Animér energiflow",
       theme: "Farvetema", themeDark: "Mørkt", themeLight: "Lyst",
-      note: "Kortets bredde og højde er faste. Ikke-valgte energisensorer skjules.",
+      note: "Bredden kan følge kolonnen eller angives i pixel. Højden angives i pixel. Ikke-valgte energisensorer skjules.",
       statusUnknown: "NETSTATUS UKENDT"
     },
     en: {
@@ -36,7 +36,7 @@
       chargeTime: "CHARGING", dischargeTime: "DISCHARGING", charge: "Charging",
       discharge: "Discharging", solarProduction: "SOLAR PRODUCTION", gridConsumption: "GRID CONSUMPTION",
       today: "Today", last30: "Last 30 days", batteryLevel: "Battery level",
-      lang: "Language", width: "Card width (px)", height: "Card height (px)",
+      lang: "Language", width: "Card width (px)", widthMode: "Width", autoWidth: "Automatic (column width)", manualWidth: "Manual (px)", invertGrid: "Invert grid sensor sign", height: "Card height (px)",
       settings: "EcoPulse settings", powerEntities: "Power sensors",
       accessorySensors: "Additional sensors", energyStats: "Energy statistics (kWh)",
       panelSettings: "Appearance", gridPower: "Grid power", solarPower: "Solar power",
@@ -48,7 +48,7 @@
       gridToday: "Grid consumption today", grid30: "Grid consumption, 30 days",
       showLogo: "Show EcoFlow logo", showFlows: "Animate energy flow",
       theme: "Color theme", themeDark: "Dark", themeLight: "Light",
-      note: "Card width and height are fixed. Unconfigured energy sensors are hidden.",
+      note: "Width can follow the dashboard column or be set in pixels. Height is set in pixels. Unconfigured energy sensors are hidden.",
       statusUnknown: "GRID STATUS UNKNOWN"
     }
   };
@@ -126,31 +126,31 @@
   const sensorId = (c, key) => c?.sensors?.[key] ?? legacySensor(c, key);
 
   const CARD_CSS = [
-    ":host{display:block;box-sizing:border-box;}",
-    "ha-card{box-sizing:border-box;display:flex;flex-direction:column;gap:8px;position:relative;container-type:inline-size;container-name:ecopulse;",
-    "width:var(--ep-width);height:var(--ep-height);padding:11px 12px;overflow:auto;",
+    ":host{display:block;box-sizing:border-box;min-width:0;}",
+    "ha-card{box-sizing:border-box;display:flex;flex-direction:column;gap:6px;position:relative;container-type:inline-size;container-name:ecopulse;",
+    "width:var(--ep-width);height:var(--ep-height);padding:8px 9px;overflow:auto;",
     "border-radius:18px;border:1px solid var(--ep-border);color:var(--ep-fg);",
     "background:linear-gradient(145deg,var(--ep-top),var(--ep-bottom));box-shadow:0 12px 30px #00000023;}",
     "ha-card.dark{--ep-top:#2c3037;--ep-bottom:#13171c;--ep-fg:#e9eef4;--ep-muted:#9ca6b2;--ep-border:#414a53;",
     "--ep-panel:#11161b;--ep-panel-border:#414a53;--ep-grid:#79c7ff;--ep-battery:#9fe8b7;}",
     "ha-card.light{--ep-top:#f4f6f8;--ep-bottom:#e2e8ee;--ep-fg:#202e3a;--ep-muted:#586978;--ep-border:#b4c1ce;",
     "--ep-panel:#ffffff;--ep-panel-border:#c3ced8;--ep-grid:#157ab8;--ep-battery:#14895a;}",
-    ".stage-wrap{flex:1 1 auto;min-height:min(100px,25cqw);min-width:0;display:grid;place-items:center;overflow:hidden;}",
-    ".stage{width:100%;height:100%;min-height:0;max-height:100%;display:block;overflow:visible;}",
-    ".muted{fill:var(--ep-muted);font:10px system-ui,sans-serif;letter-spacing:.5px;}",
-    ".value{fill:var(--ep-fg);font:600 19px system-ui,sans-serif;}",
-    ".stat-row{display:flex;gap:10px;flex:0 0 auto;min-height:0;min-width:0;}",
-    "@container ecopulse (max-width:560px){.stat-row{flex-direction:column}.stat-group{width:100%}}",
-    "@container ecopulse (max-width:330px){.stat-cells{flex-direction:column;gap:6px}.stat-value{font-size:15px}}",
+    ".stage-wrap{flex:1 1 0;min-height:min(200px,42cqw);min-width:0;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;overflow:hidden;}",
+    ".stage{font-family:system-ui,sans-serif;width:100%;height:100%;min-height:0;max-height:100%;display:block;overflow:hidden;}",
+    ".muted{fill:var(--ep-muted);font:12px system-ui,sans-serif;letter-spacing:.15px;}",
+    ".value{fill:var(--ep-fg);font-family:system-ui,sans-serif;font-weight:650;font-size:20px;}.home-value{font-size:24px;}.detail-value{fill:var(--ep-fg);font-family:system-ui,sans-serif;font-weight:650;font-size:17px;}",
+    ".stat-row{display:flex;gap:6px;flex:0 0 auto;min-height:0;min-width:0;}",
+    "@container ecopulse (max-width:365px){.stat-row{flex-direction:column}.stat-group{width:100%;flex:auto}}",
+    "@container ecopulse (max-width:260px){.stat-cells{flex-wrap:wrap;gap:4px}.stat-cell{flex:1 1 80px}.stat-value{font-size:15px}}",
     ".stat-group{box-sizing:border-box;flex:1 1 0;min-width:0;background:#ffffff07;border:1px solid var(--ep-panel-border);",
-    "padding:9px 12px;border-radius:11px;}",
+    "padding:6px 7px;border-radius:10px;}",
     ".light .stat-group{background:#ffffffa8;}",
-    ".stat-head{font-size:10px;font-weight:650;letter-spacing:1px;margin-bottom:8px;}",
+    ".stat-head{font-size:10px;font-weight:650;letter-spacing:.55px;margin-bottom:4px;}",
     ".stat-head.solar{color:#d8b06d}.stat-head.grid{color:var(--ep-grid)}",
-    ".stat-cells{display:flex;gap:14px;}",
+    ".stat-cells{display:flex;gap:6px;}",
     ".stat-cell{min-width:0;flex:1 1 0;}",
-    ".stat-label{color:var(--ep-muted);font-size:10px;white-space:nowrap;}",
-    ".stat-value{font-size:19px;font-weight:650;white-space:nowrap;letter-spacing:-.3px;}",
+    ".stat-label{color:var(--ep-muted);font-size:10px;line-height:1.2;}",
+    ".stat-value{font-size:clamp(14px,3.8cqw,20px);font-weight:650;line-height:1.25;letter-spacing:-.3px;overflow-wrap:anywhere;}",
     ".stat-value small{font-size:10px;font-weight:400}.stat-value.solar{color:#dfb974}.stat-value.grid{color:var(--ep-grid)}",
     ".flow-track{fill:none;stroke-width:6;stroke-linecap:round;opacity:.22}",
     ".flow-active{fill:none;stroke-width:3;stroke-linecap:round;stroke-dasharray:6 21;animation:ep-flow 1.65s linear infinite;}",
@@ -158,7 +158,7 @@
     "@media(prefers-reduced-motion:reduce){.flow-active{animation:none;stroke-dasharray:none}}",
     "@keyframes ep-flow{to{stroke-dashoffset:-54}}",
     ".screen-text{font:650 13px system-ui,sans-serif;}",
-    ".status{font:650 12px system-ui,sans-serif;}",
+    ".status{font:650 11px system-ui,sans-serif;}",
     ".panel-bg{fill:var(--ep-panel);stroke:var(--ep-panel-border);stroke-width:1.5}",
     ".value-accent{fill:var(--ep-grid)}.battery-accent{fill:var(--ep-battery)}",
     ".stage .padded{paint-order:stroke;stroke-width:.4}",
@@ -172,7 +172,7 @@
   }
   function reversePath(id) {
     // Reverse path for grid export. Direction is encoded in the path itself.
-    return id === "grid" ? "M647 153H92" : "";
+    return id === "grid" ? "M415 164H79" : "";
   }
 
   function svgView(c, hass, lang) {
@@ -180,7 +180,10 @@
     const rawSolar = numberOf(hass, c?.entities?.pv?.entity);
     const solar = rawSolar === null ? null : Math.max(0, rawSolar * (c?.entities?.pv?.invert_state_values ? -1 : 1));
     const rawGrid = numberOf(hass, c?.entities?.grid?.entity);
-    const grid = rawGrid === null ? null : rawGrid * (c?.entities?.grid?.invert_state_values ? -1 : 1);
+    // EcoFlow AC-input readings are positive on import. Match EcoCard's
+    // normalized sign: negative = import, positive = export.
+    // Explicit false still supports sensors that already report negative imports.
+    const grid = rawGrid === null ? null : rawGrid * (c?.entities?.grid?.invert_state_values !== false ? -1 : 1);
     const house = numberOf(hass, c?.entities?.home?.entity);
     const batteryEntry = Array.isArray(c?.entities?.battery) ? c.entities.battery[0] : c?.entities?.battery;
     const output = numberOf(hass, batteryEntry?.entity) ?? house;
@@ -199,52 +202,52 @@
     const hasStatus = Boolean(sensorId(c, "grid_status"));
     const gridStatus = !hasStatus ? t.statusUnknown :
       statusOk ? t.gridOk : statusBad ? t.gridOffline : statusState ? stringValue(hass, sensorId(c, "grid_status")) : t.statusUnknown;
-    const lineSolar = "M380 91V102Q380 111 390 111H667V126";
-    const lineGrid = "M92 153H647";
-    const lineHome = "M647 180H404Q380 180 380 205";
+    const lineSolar = "M260 108V115Q260 123 270 123H445V137";
+    const lineGrid = "M79 164H415";
+    const lineHome = "M415 205H280Q260 205 260 225";
     const batteryNum = validSoc !== null ? nf(validSoc, lang, validSoc % 1 ? 1 : 0) + "%" : "–";
     const logo = c.show_logo === false ? "" : '<text x="38" y="20" text-anchor="middle" fill="#e1e9ed" font-size="9" font-style="italic" font-weight="800" letter-spacing=".15">ECOFLOW</text>';
     const flowGrid = grid !== null && grid !== 0;
     const solarTxt = powerText(solar, lang);
     const houseTxt = powerText(house, lang);
     const outputTxt = powerText(output, lang);
-    const gridTxt = powerText(grid, lang);
+    const gridTxt = (grid < 0 ? "→ " : grid > 0 ? "← " : "") + powerText(grid, lang);
     const activeStatusColor = statusBad ? "#f49b96" : statusOk ? "#9fe2b3" : "#dfc38d";
     return [
-      '<svg class="stage" viewBox="0 0 760 278" preserveAspectRatio="xMidYMid meet" role="img" aria-label="', escapeHtml(t.settings), '">',
+      '<svg class="stage" viewBox="0 0 520 330" preserveAspectRatio="xMidYMid meet" role="img" aria-label="', escapeHtml(t.settings), '">',
       '<defs>',
       '<linearGradient id="epMetal" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#89939e"/><stop offset=".25" stop-color="#414b56"/><stop offset=".7" stop-color="#242b33"/><stop offset="1" stop-color="#5a6773"/></linearGradient>',
       '<linearGradient id="epPanel" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#536c82"/><stop offset="1" stop-color="#1b2b3b"/></linearGradient>',
       '<linearGradient id="epHouse" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#9bbba9"/><stop offset="1" stop-color="#4c7b65"/></linearGradient>',
       '<filter id="epShadow"><feDropShadow dx="2" dy="4" stdDeviation="3" flood-opacity=".35"/></filter>',
       '</defs>',
-      '<rect class="panel-bg" x="5" y="5" width="214" height="73" rx="11"/>',
-      '<circle cx="21" cy="24" r="4" fill="', activeStatusColor, '"/>',
-      '<text x="34" y="28" class="status" fill="', activeStatusColor, '">', escapeHtml(gridStatus), '</text>',
-      '<text x="17" y="49" class="muted">', escapeHtml(t.price), '</text>',
-      '<text x="17" y="69" class="value">', price === null ? "–" : nf(price, lang, 2), ' <tspan font-size="11" font-weight="400">DKK/kWh</tspan></text>',
-      '<rect class="panel-bg" x="542" y="5" width="212" height="73" rx="11"/>',
-      '<text x="553" y="24" class="muted">', escapeHtml(t.chargeSpeed), '</text>',
-      '<text x="553" y="45" class="muted">', escapeHtml(t.reserve), '</text>',
-      '<text x="553" y="66" class="muted">', escapeHtml(t.temperature), '</text>',
-      '<g text-anchor="end" class="value" font-size="14"><text x="741" y="24">', rate === null ? "–" : nf(rate, lang), ' <tspan font-size="10">W</tspan></text>',
-      '<text x="741" y="45">', reserve === null ? "–" : nf(reserve, lang, 1), ' <tspan font-size="10">%</tspan></text>',
-      '<text x="741" y="66">', temperature === null ? "–" : nf(temperature, lang, 1), ' <tspan font-size="10">°C</tspan></text></g>',
-      '<text x="380" y="22" text-anchor="middle" font-size="21" font-weight="650" fill="#c6a86a">', solarTxt, ' <tspan font-size="12">W</tspan></text>',
-      '<g transform="translate(345 43)" filter="url(#epShadow)">',
+      '<rect class="panel-bg" x="5" y="6" width="172" height="87" rx="11"/>',
+      '<circle cx="18" cy="25" r="4" fill="', activeStatusColor, '"/>',
+      '<text x="29" y="29" class="status" fill="', activeStatusColor, '">', escapeHtml(gridStatus), '</text>',
+      '<text x="15" y="53" class="muted">', escapeHtml(t.price), '</text>',
+      '<text x="15" y="76" class="value">', price === null ? "–" : nf(price, lang, 2), ' <tspan font-size="11" font-weight="400">DKK/kWh</tspan></text>',
+      '<rect class="panel-bg" x="335" y="6" width="180" height="87" rx="11"/>',
+      '<text x="345" y="28" class="muted">', escapeHtml(t.chargeSpeed), '</text>',
+      '<text x="345" y="54" class="muted">', escapeHtml(t.reserve), '</text>',
+      '<text x="345" y="78" class="muted">', escapeHtml(t.temperature), '</text>',
+      '<g text-anchor="end" class="detail-value"><text x="506" y="28">', rate === null ? "–" : nf(rate, lang), ' <tspan font-size="10">W</tspan></text>',
+      '<text x="506" y="54">', reserve === null ? "–" : nf(reserve, lang, 1), ' <tspan font-size="10">%</tspan></text>',
+      '<text x="506" y="78">', temperature === null ? "–" : nf(temperature, lang, 1), ' <tspan font-size="10">°C</tspan></text></g>',
+      '<text x="260" y="25" text-anchor="middle" font-size="21" font-weight="650" fill="#c6a86a">', solarTxt, ' <tspan font-size="12">W</tspan></text>',
+      '<g transform="translate(221 49) scale(1.05)" filter="url(#epShadow)">',
       '<path d="M5 0 44-12 69 9 25 24Z" fill="url(#epPanel)" stroke="#8999a8"/>',
       '<path d="M19-4 44 18M31-8 57 13M13 8 57-5M21 18 65 5" stroke="#91a5b8" stroke-width=".8" fill="none"/>',
       '<path d="M25 24v11m27-19v11" stroke="#8c959f" stroke-width="3"/></g>',
-      '<text x="380" y="92" text-anchor="middle" class="muted">', escapeHtml(t.solar.toUpperCase()), '</text>',
+      '<text x="260" y="104" text-anchor="middle" class="muted">', escapeHtml(t.solar.toUpperCase()), '</text>',
       flowPath("solar", lineSolar, solar > 0, "#dbb56a"),
       flowPath("grid", lineGrid, flowGrid, "#69bfff", grid > 0),
       flowPath("home", lineHome, house !== null && house > 0, "#8ae6af"),
-      '<g transform="translate(35 120)" filter="url(#epShadow)" stroke="#a2c2d7" stroke-width="2.7" fill="none" stroke-linejoin="round">',
+      '<g transform="translate(28 136) scale(1.15)" filter="url(#epShadow)" stroke="#a2c2d7" stroke-width="2.7" fill="none" stroke-linejoin="round">',
       '<path d="M15 0 0 52M15 0l15 52M-3 15h36M-7 29h44M5 29l20 16M25 29 5 45M2 45h26"/></g>',
-      '<text x="9" y="209" font-size="25" fill="var(--ep-grid)" font-weight="650">', gridTxt,
+      '<text x="8" y="222" font-size="25" fill="var(--ep-grid)" font-weight="650">', gridTxt,
       ' <tspan font-size="13">W</tspan></text>',
-      '<text x="10" y="227" class="muted">', escapeHtml(grid === null || grid <= 0 ? t.netImport : t.netExport), '</text>',
-      '<g transform="translate(648 119)" filter="url(#epShadow)">',
+      '<text x="10" y="239" class="muted">', escapeHtml(grid === null || grid === 0 ? t.grid.toUpperCase() : grid < 0 ? t.netImport : t.netExport), '</text>',
+      '<g transform="translate(416 130) scale(1.05)" filter="url(#epShadow)">',
       '<path d="M0 10 16 0 92 0 76 10Z" fill="#89939d"/>',
       '<path d="M76 10 92 0V79L76 90Z" fill="#232d35"/>',
       '<rect y="10" width="76" height="80" rx="6" fill="url(#epMetal)" stroke="#68737d"/>',
@@ -255,23 +258,23 @@
       '<rect x="14" y="51" width="', validSoc === null ? 0 : (46 * validSoc / 100).toFixed(2), '" height="3" rx="1" fill="', pctColor, '"/>',
       '<path d="M12 67H64M12 72H64M12 77H64" stroke="#111a20" stroke-width="2"/>',
       '<circle cx="38" cy="83" r="2" fill="#a0e9b5"/></g>',
-      '<text x="746" y="224" text-anchor="end" font-size="23" fill="var(--ep-battery)" font-weight="650">',
+      '<text x="512" y="246" text-anchor="end" font-size="23" fill="var(--ep-battery)" font-weight="650">',
       outputTxt, ' <tspan font-size="12">W</tspan></text>',
-      '<text x="746" y="239" text-anchor="end" class="muted">', escapeHtml(t.output), '</text>',
-      '<g transform="translate(380 211)" filter="url(#epShadow)">',
+      '<text x="512" y="263" text-anchor="end" class="muted">', escapeHtml(t.output), '</text>',
+      '<g transform="translate(260 250) scale(1.1)" filter="url(#epShadow)">',
       '<path d="M-25 0 0-23 25 0H19V29H-19V0Z" fill="url(#epHouse)" stroke="#9abda7"/>',
       '<path d="M-5 12H5V29H-5Z" fill="#243930"/>',
       '<rect x="-15" y="5" width="7" height="8" rx="1" fill="#d0edc8"/><rect x="8" y="5" width="7" height="8" rx="1" fill="#d0edc8"/>',
       '</g>',
-      '<text x="380" y="260" text-anchor="middle" class="value" font-size="24">', houseTxt,
+      '<text x="260" y="306" text-anchor="middle" class="value home-value">', houseTxt,
       ' <tspan font-size="12">W</tspan></text>',
-      '<text x="380" y="275" text-anchor="middle" class="muted">', escapeHtml(t.home), '</text>',
-      '<g transform="translate(205 216)"><rect width="111" height="52" rx="9" fill="#13211d" stroke="#3b5f4b"/>',
-      '<text x="55" y="16" text-anchor="middle" font-size="10" fill="#91d3aa">', escapeHtml(t.chargeTime), '</text>',
-      '<text x="55" y="38" text-anchor="middle" font-size="15" font-weight="600" fill="#91d3aa">', escapeHtml(chargeTime), '</text></g>',
-      '<g transform="translate(445 216)"><rect width="111" height="52" rx="9" fill="#261b20" stroke="#6a424d"/>',
-      '<text x="55" y="16" text-anchor="middle" font-size="10" fill="#e7a4aa">', escapeHtml(t.dischargeTime), '</text>',
-      '<text x="55" y="38" text-anchor="middle" font-size="15" font-weight="600" fill="#e7a4aa">', escapeHtml(dischargeTime), '</text></g>',
+      '<text x="260" y="322" text-anchor="middle" class="muted">', escapeHtml(t.home), '</text>',
+      '<g transform="translate(93 265)"><rect width="104" height="52" rx="9" fill="#13211d" stroke="#3b5f4b"/>',
+      '<text x="52" y="16" text-anchor="middle" font-size="11" fill="#91d3aa">', escapeHtml(t.chargeTime), '</text>',
+      '<text x="52" y="38" text-anchor="middle" font-size="15" font-weight="600" fill="#91d3aa">', escapeHtml(chargeTime), '</text></g>',
+      '<g transform="translate(323 265)"><rect width="104" height="52" rx="9" fill="#261b20" stroke="#6a424d"/>',
+      '<text x="52" y="16" text-anchor="middle" font-size="11" fill="#e7a4aa">', escapeHtml(t.dischargeTime), '</text>',
+      '<text x="52" y="38" text-anchor="middle" font-size="15" font-weight="600" fill="#e7a4aa">', escapeHtml(dischargeTime), '</text></g>',
       '</svg>'
     ].join("");
   }
@@ -298,7 +301,7 @@
 
   class EcoPulseCard extends HTMLElement {
     static getStubConfig() {
-      return {type: "custom:ecopulse-card", language: "da", width: 760, height: 420,
+      return {type: "custom:ecopulse-card", language: "da", width: "auto", height: 420,
         entities: {pv: {}, grid: {}, home: {}, battery: [{}]}};
     }
     static getConfigElement() { return document.createElement("ecopulse-card-editor"); }
@@ -334,7 +337,7 @@
         const n = Number(value);
         return Number.isFinite(n) && n > 0 ? Math.round(n) : fallback;
       };
-      const width = dimension(c.width, 760);
+      const width = c.width == null || c.width === "auto" ? "100%" : dimension(c.width, 760) + "px";
       const height = dimension(c.height, 420);
       const relevant = FIELDS.map(([path]) => {
         let entity = getPath(c, path);
@@ -347,7 +350,7 @@
       const theme = c.theme === "light" ? "light" : "dark";
       const move = c.animate_flows === false ? "no-motion" : "";
       const html = '<style>' + CARD_CSS + '</style>' +
-        '<ha-card class="' + theme + " " + move + '" style="--ep-width:' + width + 'px;--ep-height:' + height + 'px">' +
+        '<ha-card class="' + theme + " " + move + '" style="--ep-width:' + width + ';--ep-height:' + height + 'px">' +
         '<div class="stage-wrap">' + svgView(c, this._hass, lang) + '</div>' + statsPanel(c, this._hass, lang) + '</ha-card>';
       this.shadowRoot.innerHTML = html;
     }
@@ -375,7 +378,7 @@
       else putPath(next, path, value);
       this._config = next;
       this.dispatchEvent(new CustomEvent("config-changed", {detail:{config:next},bubbles:true,composed:true}));
-      if (path === "language") this.render();
+      if (path === "language" || path === "width") this.render();
     }
     render() {
       if (!this.isConnected) return;
@@ -395,13 +398,17 @@
         (c.theme === "light" ? " selected" : "") + '>' + t.themeLight + '</option></select></div>';
       const toggle = (path, label, fallback) =>
         '<div class="row"><label>' + escapeHtml(label) + '</label><input data-checkbox="' +
-        path + '" type="checkbox"' + (c[path] !== false && fallback ? " checked" : c[path] === true ? " checked" : "") + '></div>';
+        path + '" type="checkbox"' + ((getPath(c,path) ?? fallback) ? " checked" : "") + '></div>';
       let markup = '<style>' + EDITOR_CSS + '</style>' + section(t.panelSettings) + choices +
-        textInput("width", t.width, c.width ?? 760, "number") +
+        '<div class="row"><label for="width-mode">' + t.widthMode + '</label><select id="width-mode" data-input="width_mode">' +
+        '<option value="auto"' + (c.width == null || c.width === "auto" ? " selected" : "") + '>' + t.autoWidth + '</option>' +
+        '<option value="manual"' + (c.width != null && c.width !== "auto" ? " selected" : "") + '>' + t.manualWidth + '</option></select></div>' +
+        (c.width == null || c.width === "auto" ? "" : textInput("width", t.width, c.width, "number")) +
         textInput("height", t.height, c.height ?? 420, "number") +
         toggle("show_logo", t.showLogo, true) + toggle("animate_flows", t.showFlows, true);
       for (const [group, title] of [["power",t.powerEntities],["extra",t.accessorySensors],["stats",t.energyStats]]) {
         markup += section(title);
+        if (group === "power") markup += toggle("entities.grid.invert_state_values", t.invertGrid, true);
         for (const [path, key, grp] of FIELDS) if (grp === group) {
           markup += '<div class="row"><label>' + escapeHtml(t[key]) +
             '</label><ha-entity-picker data-entity="' + path + '"></ha-entity-picker></div>';
@@ -418,6 +425,10 @@
       this.querySelectorAll("[data-input]").forEach(el => {
         el.addEventListener("change", event => {
           const path = event.currentTarget.getAttribute("data-input");
+          if (path === "width_mode") {
+            this._change("width", event.currentTarget.value === "auto" ? "auto" : 760);
+            return;
+          }
           const value = path === "width" || path === "height"
             ? Math.round(Number(event.currentTarget.value)) : event.currentTarget.value;
           this._change(path,value);
