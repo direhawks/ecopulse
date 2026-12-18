@@ -21,9 +21,9 @@ try {
 const cfg=${JSON.stringify(config)}, states=${JSON.stringify(states)};
 const el=document.querySelector("#card"),col=document.querySelector("#column");
 const ok=(condition,message)=>{if(!condition)throw Error(message)};
-function dimensions(width,height,manual=false,lang="da",stats=cfg.statistics){
+function dimensions(width,height,manual=false,lang="da",stats=cfg.statistics,extra={}){
   col.style.width=width+"px";
-  el.setConfig({...cfg,language:lang,width:manual?width:"auto",height,statistics:stats});
+  el.setConfig({...cfg,language:lang,width:manual?width:"auto",height,statistics:stats,...extra});
   el.hass={states:Object.fromEntries(Object.entries(states).map(([id,state])=>[id,{state:String(state)}]))};
   const root=el.shadowRoot,card=root.querySelector("ha-card"),stage=root.querySelector(".stage"),m=stage.getScreenCTM();
   ok(Math.abs(card.getBoundingClientRect().width-width)<1,"Incorrect card width: "+width);
@@ -33,10 +33,10 @@ function dimensions(width,height,manual=false,lang="da",stats=cfg.statistics){
 }
 try{
   let d=dimensions(490,320);
-  ok(d.scale>=0.60,"Artwork too small in the reported layout: "+d.scale);
+  ok(d.scale>=0.53,"Artwork too small in the reported layout: "+d.scale);
   ok(getComputedStyle(d.root.querySelector(".stat-row")).flexDirection==="row","Statistics should sit side by side");
   ok(d.card.scrollHeight<=d.card.clientHeight+1,"Unexpected scrolling in 490×320 card");
-  ok(d.root.querySelector('[data-flow="grid"]').getAttribute("d")==="M79 164H415","Grid direction wrong");
+  ok(d.root.querySelector('[data-flow="grid"]').getAttribute("d")==="M76.3 181H406.7","Grid direction wrong");
   col.style.width="610px";
   ok(Math.abs(d.card.getBoundingClientRect().width-610)<1,"Auto width not responding to container resize");
   d=dimensions(320,420);
@@ -61,8 +61,41 @@ try{
   ok(toggle.checked,"Default grid inversion not checked");
   toggle.checked=false;toggle.dispatchEvent(new Event("change"));
   ok(next.entities.grid.invert_state_values===false,"Grid inversion toggle was not saved");
+  const textBox=editor.querySelector('[data-input="text_scale"]');
+  textBox.value="115";textBox.dispatchEvent(new Event("change"));
+  ok(next.text_scale===115,"Text size control did not save");
+  const iconBox=editor.querySelector('[data-input="icon_scale"]');
+  iconBox.value="90";iconBox.dispatchEvent(new Event("change"));
+  ok(next.icon_scale===90,"Icon size control did not save");
   editor.remove();
-  dimensions(490,390);
+  // User's reference layout, with more vertical space and independent scaling.
+  // DOM bounds are used instead of markup-only assertions to catch collisions.
+  const rect=(root,sel)=>root.querySelector(sel).getBoundingClientRect();
+  const separated=(a,b)=>a.right<=b.left+1||b.right<=a.left+1||a.bottom<=b.top+1||b.bottom<=a.top+1;
+  for(const lang of ["da","en"]){
+    for(const text_scale of [75,100,125]){
+      for(const icon_scale of [75,100,125]){
+        d=dimensions(430,426,false,lang,cfg.statistics,{text_scale,icon_scale});
+        const r=d.root, q=sel=>rect(r,sel);
+        const font=parseFloat(getComputedStyle(r.querySelector('[data-label="home-value"]')).fontSize);
+        ok(Math.abs(font-24*text_scale/100)<0.1,"Font scale not independent");
+        const icon=r.querySelector('[data-icon="battery"]').transform.baseVal.consolidate().matrix.a;
+        ok(Math.abs(icon-1.05*icon_scale/100)<0.011,"Icon scale not independent");
+        ok(separated(q('[data-label="home-label"]'),q('[data-timer="charge"]')),"Home label overlaps charge timer");
+        ok(separated(q('[data-label="home-label"]'),q('[data-timer="discharge"]')),"Home label overlaps discharge timer");
+        ok(separated(q('[data-label="output-label"]'),q('[data-timer="discharge"]')),"Output label overlaps discharge timer");
+        ok(separated(q('[data-icon="battery"]'),q('[data-label="output-value"]')),"Battery overlaps output value");
+        ok(separated(q('[data-icon="house"]'),q('[data-label="home-value"]')),"House overlaps home value");
+        for(const y of [30,57,84])ok(separated(q('[data-detail-label="'+y+'"]'),q('[data-detail-value="'+y+'"]')),"Detail labels overlap: "+lang+"/"+text_scale+"/"+y);
+        const flow=r.querySelector('[data-flow="grid"]');
+        const end=flow.getPointAtLength(flow.getTotalLength());
+        const battery=r.querySelector('[data-icon="battery"]');
+        ok(Math.abs(end.x-battery.transform.baseVal.consolidate().matrix.e)<0.01,"Grid flow disconnected from scaled icon");
+        ok(d.card.scrollHeight<=d.card.clientHeight+1,"Unexpected scrolling in reference layout");
+      }
+    }
+  }
+  dimensions(490,460);
   document.querySelector("#result").textContent="ECO_LAYOUT_PASS";
 }catch(e){document.querySelector("#result").textContent="ECO_LAYOUT_FAIL: "+e.message;}
 </script>`;
@@ -74,7 +107,7 @@ try{
   const report=result.stdout?.match(/<pre id="result">([^<]+)<\/pre>/)?.[1];
   assert.equal(result.status,0,result.stderr);
   assert.equal(report,"ECO_LAYOUT_PASS",report || result.stderr);
-  console.log("Browser layout: 6 sizes, column resize, fixed width, optional stats and editor controls passed.");
+  console.log("Browser layout: six sizes, 18 scale combinations, connections, label spacing and editor controls passed.");
 } finally {
   fs.rmSync(dir,{recursive:true,force:true});
 }

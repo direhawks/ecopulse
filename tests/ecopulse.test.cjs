@@ -92,7 +92,7 @@ test("manual size never stretches the SVG, including extreme dimensions",()=>{
     const html=render(Card,{...base,width:w,height:h},demo);
     assert.ok(html.includes("--ep-width:"+w+"px"));
     assert.ok(html.includes("--ep-height:"+h+"px"));
-    assert.ok(html.includes('viewBox="0 0 520 330"'));
+    assert.ok(html.includes('viewBox="0 0 520 386"'));
     assert.ok(html.includes('preserveAspectRatio="xMidYMid meet"'));
     assert.ok(html.includes('class="stage-wrap"'));
     assert.ok(html.includes('class="stage"'));
@@ -103,10 +103,10 @@ test("flow direction follows the original EcoFlow grid sign convention",()=>{
   const {Card}=setup();
   const incoming=render(Card,{...base,language:"en"},demo);
   assert.match(incoming,/GRID IMPORT/);
-  assert.match(incoming,/data-flow="grid"[^>]+d="M79 164H415"/);
+  assert.match(incoming,/data-flow="grid"[^>]+d="M76.3 181H406.7"/);
   const exportFlow=render(Card,{...base,language:"en"},{...demo,"sensor.grid":-469});
   assert.match(exportFlow,/GRID EXPORT/);
-  assert.match(exportFlow,/data-flow="grid"[^>]+d="M415 164H79"/);
+  assert.match(exportFlow,/data-flow="grid"[^>]+d="M406.7 181H76.3"/);
 });
 
 test("no old custom card registration or remote assets",()=>{
@@ -128,7 +128,7 @@ test("auto width tracks the parent column; numeric widths remain fixed",()=>{
   const {Card,Editor}=setup();
   for(const width of ["auto",undefined]) {
     const html=render(Card,{...base,width},demo);
-    assert.match(html,/--ep-width:100%;--ep-height:420px/);
+    assert.match(html,/--ep-width:100%;--ep-height:420px;--ep-text-scale:1/);
   }
   assert.match(render(Card,{...base,width:490},demo),/--ep-width:490px/);
   const editor=new Editor();editor.setConfig({...base,width:"auto",language:"en"});
@@ -146,15 +146,38 @@ test("reported live case: positive AC-input, zero solar and 207 W home",()=>{
   const html=render(Card,conf,states);
   assert.match(html,/NETIMPORT/);
   assert.match(html,/→ 214 /);
-  assert.match(html,/data-flow="grid"[^>]+d="M79 164H415"/);
-  assert.match(html,/data-flow="home"[^>]+d="M415 205H280Q260 205 260 225"/);
+  assert.match(html,/data-flow="grid"[^>]+d="M76.3 181H406.7"/);
+  assert.match(html,/data-flow="home"[^>]+d="M406.7 222H280Q260 222 260 251.4"/);
   assert.doesNotMatch(html,/data-flow="solar"/);
   // Respect an explicitly configured export-positive sensor.
   conf.entities.grid.invert_state_values=false;
   assert.match(render(Card,conf,{...states,"sensor.grid":-214}),/NETIMPORT/);
   assert.match(render(Card,conf,states),/NETEKSPORT/);
-  assert.match(render(Card,conf,states),/data-flow="grid"[^>]+d="M415 164H79"/);
+  assert.match(render(Card,conf,states),/data-flow="grid"[^>]+d="M406.7 181H76.3"/);
   const idle=render(Card,conf,{...states,"sensor.grid":0});
   assert.doesNotMatch(idle,/data-flow="grid"/);
   assert.doesNotMatch(idle,/NETIMPORT|NETEKSPORT/);
+});
+
+test("independent typography and device size settings are bounded and localized",()=>{
+  const {Card,Editor}=setup();
+  let html=render(Card,{...base,text_scale:120,icon_scale:75},demo);
+  assert.match(html,/--ep-text-scale:1.2"/);
+  assert.match(html,/data-icon="battery"[^>]+scale\(0.79\)/);
+  assert.match(html,/data-icon="house"[^>]+scale\(0.83\)/);
+  assert.match(html,/data-flow="grid"[^>]+d="M69.92 181H418.66"/);
+  html=render(Card,{...base,text_scale:200,icon_scale:1},demo);
+  assert.match(html,/--ep-text-scale:1.25"/);
+  assert.match(html,/data-icon="battery"[^>]+scale\(0.79\)/);
+  html=render(Card,{...base,text_scale:"invalid",icon_scale:"invalid"},demo);
+  assert.match(html,/--ep-text-scale:1"/);
+  assert.match(html,/data-icon="battery"[^>]+scale\(1.05\)/);
+  const editor=new Editor();
+  editor.setConfig({...base,language:"da",text_scale:110,icon_scale:90});
+  assert.match(editor.innerHTML,/Tekststørrelse/);
+  assert.match(editor.innerHTML,/Ikonstørrelse/);
+  assert.match(editor.innerHTML,/data-input="text_scale" type="number" min="75" max="125" step="5" value="110"/);
+  editor.setConfig({...base,language:"en"});
+  assert.match(editor.innerHTML,/Text size/);
+  assert.match(editor.innerHTML,/Icon size/);
 });
