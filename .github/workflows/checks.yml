@@ -20,3 +20,22 @@ jobs:
         run: node --check ecopulse-card.js
       - name: Unit tests
         run: node --test tests/*.test.cjs
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: v1.0.0
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish tested release
+        run: |
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            echo "Release $VERSION already exists."
+          else
+            gh release create "$VERSION" ecopulse-card.js --target "$GITHUB_SHA" --title "EcoPulse $VERSION" --notes "Initial standalone release: English/Danish editor, fixed-size proportional energy graphics, optional battery percentage and four kWh statistics. Live Home Assistant validation pending."
+          fi
