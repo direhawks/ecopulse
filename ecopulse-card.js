@@ -165,8 +165,6 @@
     ".empty-data{color:var(--ep-muted)}"
   ].join("");
 
-  const styleAttr = (value) => escapeHtml(value);
-
   function flowPath(id, path, active, color, reverse = false) {
     return '<path class="flow-track" stroke="' + color + '" d="' + path + '"/>' +
       (active ? '<path data-flow="' + id + '" class="flow-active" stroke="' + color +
@@ -198,7 +196,7 @@
     const statusOk = /^(grid ok|net ok|online|on|connected|true|ok)$/.test(statusState);
     const statusBad = /^(offline|off|disconnected|grid fail|net afbrudt|false)$/.test(statusState);
     const hasStatus = Boolean(sensorId(c, "grid_status"));
-    const gridStatus = !hasStatus ? (grid !== null ? t.gridOk : t.statusUnknown) :
+    const gridStatus = !hasStatus ? t.statusUnknown :
       statusOk ? t.gridOk : statusBad ? t.gridOffline : statusState ? stringValue(hass, sensorId(c, "grid_status")) : t.statusUnknown;
     const lineSolar = "M380 91V102Q380 111 390 111H667V126";
     const lineGrid = "M92 153H647";
@@ -264,8 +262,9 @@
       '<path d="M-5 12H5V29H-5Z" fill="#243930"/>',
       '<rect x="-15" y="5" width="7" height="8" rx="1" fill="#d0edc8"/><rect x="8" y="5" width="7" height="8" rx="1" fill="#d0edc8"/>',
       '</g>',
-      '<text x="380" y="270" text-anchor="middle" class="value" font-size="24">', houseTxt,
+      '<text x="380" y="260" text-anchor="middle" class="value" font-size="24">', houseTxt,
       ' <tspan font-size="12">W</tspan></text>',
+      '<text x="380" y="275" text-anchor="middle" class="muted">', escapeHtml(t.home), '</text>',
       '<g transform="translate(205 216)"><rect width="111" height="52" rx="9" fill="#13211d" stroke="#3b5f4b"/>',
       '<text x="55" y="16" text-anchor="middle" font-size="10" fill="#91d3aa">', escapeHtml(t.chargeTime), '</text>',
       '<text x="55" y="38" text-anchor="middle" font-size="15" font-weight="600" fill="#91d3aa">', escapeHtml(chargeTime), '</text></g>',
