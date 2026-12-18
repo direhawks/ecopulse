@@ -1,0 +1,80 @@
+/* Real browser regression checks; no dependency installation needed on GitHub Ubuntu runners. */
+const {spawnSync} = require("node:child_process");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const assert = require("node:assert/strict");
+const dir = fs.mkdtempSync(path.join(os.tmpdir(),"ecopulse-layout-"));
+try {
+  const script = fs.readFileSync(path.join(__dirname,"..","ecopulse-card.js"),"utf8");
+  const config = {
+    language:"da",width:"auto",height:320,
+    entities:{pv:{entity:"sensor.pv"},grid:{entity:"sensor.grid"},battery:[{entity:"sensor.output"}],home:{entity:"sensor.home"}},
+    sensors:{battery_soc:"sensor.soc",price:"sensor.price",grid_status:"sensor.status",charging_speed:"sensor.rate",backup_reserve:"sensor.reserve",cell_temperature:"sensor.temp"},
+    statistics:{solar_today:"sensor.solar1",solar_30d:"sensor.solar30",grid_today:"sensor.grid1",grid_30d:"sensor.grid30"}
+  };
+  const states = {"sensor.pv":0,"sensor.grid":214,"sensor.output":207,"sensor.home":207,"sensor.soc":69,"sensor.price":1.83,"sensor.status":"NET OK","sensor.rate":500,"sensor.reserve":70,"sensor.temp":28,"sensor.solar1":0.07,"sensor.solar30":229.37,"sensor.grid1":12.19,"sensor.grid30":639.31};
+  const page = `<!doctype html><meta charset="utf-8"><style>body{margin:0;font:14px system-ui;background:#30343b}#column{width:490px}</style>
+<div id="column"><ecopulse-card id="card"></ecopulse-card></div><pre id="result">PENDING</pre>
+<script>${script}</script>
+<script>
+const cfg=${JSON.stringify(config)}, states=${JSON.stringify(states)};
+const el=document.querySelector("#card"),col=document.querySelector("#column");
+const ok=(condition,message)=>{if(!condition)throw Error(message)};
+function dimensions(width,height,manual=false,lang="da",stats=cfg.statistics){
+  col.style.width=width+"px";
+  el.setConfig({...cfg,language:lang,width:manual?width:"auto",height,statistics:stats});
+  el.hass={states:Object.fromEntries(Object.entries(states).map(([id,state])=>[id,{state:String(state)}]))};
+  const root=el.shadowRoot,card=root.querySelector("ha-card"),stage=root.querySelector(".stage"),m=stage.getScreenCTM();
+  ok(Math.abs(card.getBoundingClientRect().width-width)<1,"Incorrect card width: "+width);
+  ok(Math.abs(card.getBoundingClientRect().height-height)<1,"Incorrect card height: "+height);
+  ok(m && m.a>0 && Math.abs(m.a-m.d)<0.001,"Distorted or hidden artwork");
+  return {root,card,stage,scale:m.a};
+}
+try{
+  let d=dimensions(490,320);
+  ok(d.scale>=0.60,"Artwork too small in the reported layout: "+d.scale);
+  ok(getComputedStyle(d.root.querySelector(".stat-row")).flexDirection==="row","Statistics should sit side by side");
+  ok(d.card.scrollHeight<=d.card.clientHeight+1,"Unexpected scrolling in 490×320 card");
+  ok(d.root.querySelector('[data-flow="grid"]').getAttribute("d")==="M79 164H415","Grid direction wrong");
+  col.style.width="610px";
+  ok(Math.abs(d.card.getBoundingClientRect().width-610)<1,"Auto width not responding to container resize");
+  d=dimensions(320,420);
+  ok(getComputedStyle(d.root.querySelector(".stat-row")).flexDirection==="column","Statistics should stack in a narrow column");
+  ok(d.card.scrollHeight<=d.card.clientHeight+1,"Unexpected narrow-card scroll");
+  d=dimensions(760,420,true,"en");
+  col.style.width="500px";
+  ok(Math.abs(d.card.getBoundingClientRect().width-760)<1,"Explicit width unexpectedly adapted");
+  dimensions(1200,240,true);
+  dimensions(280,160,true); // very small cards may scroll, but artwork must remain visible and uniform
+  d=dimensions(490,280,false,"da",{});
+  ok(!d.root.querySelector(".stat-row"),"Unconfigured statistics must be hidden");
+  // Check editor auto/manual and inversion controls in actual DOM, without HA backend.
+  const editor=document.createElement("ecopulse-card-editor");
+  document.body.append(editor);editor.setConfig(cfg);
+  ok(!editor.querySelector('[data-input="width"]'),"Manual width field unexpectedly visible");
+  let next;editor.addEventListener("config-changed",e=>next=e.detail.config);
+  const mode=editor.querySelector('[data-input="width_mode"]');
+  mode.value="manual";mode.dispatchEvent(new Event("change"));
+  ok(next.width===760&&editor.querySelector('[data-input="width"]'),"Manual width selection failed");
+  const toggle=editor.querySelector('[data-checkbox="entities.grid.invert_state_values"]');
+  ok(toggle.checked,"Default grid inversion not checked");
+  toggle.checked=false;toggle.dispatchEvent(new Event("change"));
+  ok(next.entities.grid.invert_state_values===false,"Grid inversion toggle was not saved");
+  editor.remove();
+  dimensions(490,390);
+  document.querySelector("#result").textContent="ECO_LAYOUT_PASS";
+}catch(e){document.querySelector("#result").textContent="ECO_LAYOUT_FAIL: "+e.message;}
+</script>`;
+  fs.writeFileSync(path.join(dir,"layout.html"),page);
+  const chrome = process.env.CHROME_BIN || ["google-chrome","google-chrome-stable","chromium","chromium-browser"].find(x=>spawnSync("which",[x],{stdio:"ignore"}).status===0);
+  assert.ok(chrome,"Chrome or Chromium is required for browser tests");
+  const args=["--headless","--disable-gpu","--no-sandbox","--disable-dev-shm-usage","--no-first-run","--user-data-dir="+path.join(dir,"profile"),"--window-size=1280,900","--dump-dom","file://"+path.join(dir,"layout.html")];
+  const result=spawnSync(chrome,args,{encoding:"utf8",timeout:60000,maxBuffer:4*1024*1024});
+  const report=result.stdout?.match(/<pre id="result">([^<]+)<\/pre>/)?.[1];
+  assert.equal(result.status,0,result.stderr);
+  assert.equal(report,"ECO_LAYOUT_PASS",report || result.stderr);
+  console.log("Browser layout: 6 sizes, column resize, fixed width, optional stats and editor controls passed.");
+} finally {
+  fs.rmSync(dir,{recursive:true,force:true});
+}

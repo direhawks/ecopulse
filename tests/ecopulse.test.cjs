@@ -92,7 +92,7 @@ test("manual size never stretches the SVG, including extreme dimensions",()=>{
     const html=render(Card,{...base,width:w,height:h},demo);
     assert.ok(html.includes("--ep-width:"+w+"px"));
     assert.ok(html.includes("--ep-height:"+h+"px"));
-    assert.ok(html.includes('viewBox="0 0 760 278"'));
+    assert.ok(html.includes('viewBox="0 0 520 330"'));
     assert.ok(html.includes('preserveAspectRatio="xMidYMid meet"'));
     assert.ok(html.includes('class="stage-wrap"'));
     assert.ok(html.includes('class="stage"'));
@@ -103,10 +103,10 @@ test("flow direction follows the original EcoFlow grid sign convention",()=>{
   const {Card}=setup();
   const incoming=render(Card,{...base,language:"en"},demo);
   assert.match(incoming,/GRID IMPORT/);
-  assert.match(incoming,/data-flow="grid"[^>]+d="M92 153H647"/);
+  assert.match(incoming,/data-flow="grid"[^>]+d="M79 164H415"/);
   const exportFlow=render(Card,{...base,language:"en"},{...demo,"sensor.grid":-469});
   assert.match(exportFlow,/GRID EXPORT/);
-  assert.match(exportFlow,/data-flow="grid"[^>]+d="M647 153H92"/);
+  assert.match(exportFlow,/data-flow="grid"[^>]+d="M415 164H79"/);
 });
 
 test("no old custom card registration or remote assets",()=>{
@@ -122,4 +122,39 @@ test("migrates nested optional labels and does not misreport missing solar as ze
  const c={...base,sensors:{},entities:{...base.entities,battery_labels:[{entity:"sensor.temp",icon:"mdi:heat-wave"}],devices:[{entity:"sensor.time",icon:"mdi:battery-positive"}]}};
  const html=render(Card,c,{"sensor.temp":23.7,"sensor.time":"12:30"});
  assert.match(html,/23,7/);assert.match(html,/12:30/);assert.doesNotMatch(html,/data-flow="solar"/);
+});
+
+test("auto width tracks the parent column; numeric widths remain fixed",()=>{
+  const {Card,Editor}=setup();
+  for(const width of ["auto",undefined]) {
+    const html=render(Card,{...base,width},demo);
+    assert.match(html,/--ep-width:100%;--ep-height:420px/);
+  }
+  assert.match(render(Card,{...base,width:490},demo),/--ep-width:490px/);
+  const editor=new Editor();editor.setConfig({...base,width:"auto",language:"en"});
+  assert.match(editor.innerHTML,/Automatic \(column width\)/);
+  assert.doesNotMatch(editor.innerHTML,/data-input="width"/);
+  assert.match(editor.innerHTML,/Invert grid sensor sign/);
+  editor.setConfig({...base,width:490});
+  assert.match(editor.innerHTML,/data-input="width" type="number" value="490"/);
+});
+
+test("reported live case: positive AC-input, zero solar and 207 W home",()=>{
+  const {Card}=setup();
+  const states={...demo,"sensor.grid":214,"sensor.pv":0,"sensor.home":207,"sensor.batt":207,"sensor.soc":69};
+  const conf={...base,entities:{...base.entities,grid:{entity:"sensor.grid"}}};
+  const html=render(Card,conf,states);
+  assert.match(html,/NETIMPORT/);
+  assert.match(html,/→ 214 /);
+  assert.match(html,/data-flow="grid"[^>]+d="M79 164H415"/);
+  assert.match(html,/data-flow="home"[^>]+d="M415 205H280Q260 205 260 225"/);
+  assert.doesNotMatch(html,/data-flow="solar"/);
+  // Respect an explicitly configured export-positive sensor.
+  conf.entities.grid.invert_state_values=false;
+  assert.match(render(Card,conf,{...states,"sensor.grid":-214}),/NETIMPORT/);
+  assert.match(render(Card,conf,states),/NETEKSPORT/);
+  assert.match(render(Card,conf,states),/data-flow="grid"[^>]+d="M415 164H79"/);
+  const idle=render(Card,conf,{...states,"sensor.grid":0});
+  assert.doesNotMatch(idle,/data-flow="grid"/);
+  assert.doesNotMatch(idle,/NETIMPORT|NETEKSPORT/);
 });

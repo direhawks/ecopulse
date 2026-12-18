@@ -1,6 +1,6 @@
 # EcoPulse
 
-**A premium energy dashboard for Home Assistant.** Animated EcoFlow power paths, a battery display, and optional energy statistics in a fully user-sized Titanium card.
+**A premium energy dashboard for Home Assistant.** Animated EcoFlow power paths, a battery display, and optional energy statistics in a compact Titanium card.
 
 ![EcoPulse Titanium preview](assets/ecopulse-preview.svg)
 
@@ -11,7 +11,7 @@
 - Solar → EcoFlow, grid ↔ EcoFlow, EcoFlow → home energy-flow visualization.
 - EcoFlow battery display with optional SoC (%) sensor and a styled EcoFlow wordmark.
 - Four optional **kWh sensors**: solar today / last 30 days, grid today / last 30 days. Unconfigured values and empty groups are hidden.
-- **Fixed card width and height in pixels**. Internal graphics scale uniformly without distortion. Home Assistant's parent dashboard column can still constrain where a card is positioned.
+- **Automatic column width or fixed width in pixels**, with a manually configured height. Graphics scale uniformly without distortion. Statistics sit side by side where space permits.
 - Danish / English labels, selectable in the Home Assistant visual editor.
 - Dark/light appearance, reduced-motion support, optional flow animation.
 
@@ -23,14 +23,14 @@ Copy `ecopulse-card.js` to Home Assistant's `/config/www/` folder and add **`/lo
 type: custom:ecopulse-card
 language: da  # or en
 theme: dark
-width: 760
+width: auto  # or a number in pixels
 height: 420
 entities:
   pv:
     entity: sensor.solar_power
   grid:
     entity: sensor.ecoflow_ac_input_power
-    invert_state_values: true
+    invert_state_values: true  # default: positive AC input means grid import
   battery:
     - entity: sensor.ecoflow_output_power
   home:
@@ -46,13 +46,13 @@ sensors:
   discharge_time: sensor.ecoflow_correct_discharge_time
 statistics:
   solar_today: sensor.solar_kwh_today
-  solar_30d: sensor.solar_kwh_last_30_DAYS
+  solar_30d: sensor.solar_kwh_last_30_days
   grid_today: sensor.grid_kwh_today
-  grid_30d: sensor.grid_kwh_last_30_DAYS
+  grid_30d: sensor.grid_kwh_last_30_days
 ```
 
 Replace the example sensor IDs with your own; remove optional sensor lines entirely if unused. The kWh entities must already represent the relevant time periods; EcoPulse only displays their values.
 
-**Initial release:** v1.0.0 — live Home Assistant validation pending.
+For EcoFlow AC-input sensors reporting positive watts during import, keep grid inversion enabled (the default). Turn it off if your grid sensor already reports negative import and positive export. With automatic width, the card follows its Home Assistant column; height remains manual. Start with about 390–420 px height when displaying all four statistics.
 
 MIT License. EcoPulse is an independent Home Assistant card and is not affiliated with EcoFlow.
