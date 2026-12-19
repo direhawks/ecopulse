@@ -449,19 +449,20 @@
       }
     }
 
+    _fitLabel(node, available) {
+      if (!node || available <= 0) return;
+      const width = node.getComputedTextLength();
+      if (width > available) {
+        const font = parseFloat(getComputedStyle(node).fontSize);
+        node.style.fontSize = (font * available / width) + "px";
+      }
+    }
+
     _fitText() {
       const root = this.shadowRoot;
       if (!root?.querySelectorAll || !this.isConnected) return;
       // Font scaling is independent; only individual labels that would exceed
       // their reserved slot are reduced. Use actual rendered glyph widths.
-      const fit = (node, available) => {
-        if (!node || available <= 0) return;
-        const width = node.getComputedTextLength();
-        if (width > available) {
-          const font = parseFloat(getComputedStyle(node).fontSize);
-          node.style.fontSize = (font * available / width) + "px";
-        }
-      };
       for (const node of root.querySelectorAll("[data-fit-width]"))
         this._fitLabel(node, Number(node.getAttribute("data-fit-width")));
       for (const label of root.querySelectorAll("[data-detail-label]")) {
