@@ -191,10 +191,11 @@
     ".empty-data{color:var(--ep-muted)}"
   ].join("");
 
-  function flowPath(id, path, active, color, animatedPath = path) {
+  function flowPath(id, path, watts, color, animatedPath = path) {
+    if (!Number.isFinite(watts) || watts <= 5) return "";
     return '<path class="flow-track" stroke="' + color + '" d="' + path + '"/>' +
-      (active ? '<path data-flow="' + id + '" class="flow-active" stroke="' + color +
-      '" d="' + animatedPath + '"/>' : "");
+      '<path data-flow="' + id + '" class="flow-active" stroke="' + color +
+      '" d="' + animatedPath + '"/>';
   }
 
   function svgView(c, hass, lang) {
@@ -244,7 +245,6 @@
     const lineHome = "M" + batteryLeft + " 222H280Q260 222 260 " + houseRoof;
     const batteryNum = validSoc !== null ? nf(validSoc, lang, validSoc % 1 ? 1 : 0) + "%" : "–";
     const logo = c.show_logo === false ? "" : '<text x="38" y="20" text-anchor="middle" fill="#e1e9ed" font-size="9" font-style="italic" font-weight="800" letter-spacing=".15">ECOFLOW</text>';
-    const flowGrid = grid !== null && grid !== 0;
     const solarTxt = powerText(solar, lang);
     const houseTxt = powerText(house, lang);
     const outputTxt = powerText(output, lang);
@@ -276,9 +276,9 @@
       '<path d="M19-4 44 18M31-8 57 13M13 8 57-5M21 18 65 5" stroke="#91a5b8" stroke-width=".8" fill="none"/>',
       '<path d="M25 24v11m27-19v11" stroke="#8c959f" stroke-width="3"/></g>',
       '<text x="260" y="117" text-anchor="middle" class="muted">', escapeHtml(t.solar.toUpperCase()), '</text>',
-      flowPath("solar", lineSolar, solar > 0, "#dbb56a"),
-      flowPath("grid", lineGrid, flowGrid, "#69bfff", grid > 0 ? reverseGrid : lineGrid),
-      flowPath("home", lineHome, house !== null && house > 0, "#8ae6af"),
+      flowPath("solar", lineSolar, solar, "#dbb56a"),
+      flowPath("grid", lineGrid, Math.abs(grid), "#69bfff", grid > 0 ? reverseGrid : lineGrid),
+      flowPath("home", lineHome, house, "#8ae6af"),
       '<g data-icon="grid" transform="translate(45 181) scale(' + gridScale + ') translate(-15 -26)" filter="url(#epShadow)" stroke="#a2c2d7" stroke-width="2.7" fill="none" stroke-linejoin="round">',
       '<path d="M15 0 0 52M15 0l15 52M-3 15h36M-7 29h44M5 29l20 16M25 29 5 45M2 45h26"/></g>',
       '<text data-label="grid-value" x="8" y="253" font-size="25" fill="var(--ep-grid)" font-weight="650">', gridTxt,
