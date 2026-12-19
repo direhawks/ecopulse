@@ -192,8 +192,9 @@
   ].join("");
 
   function flowPath(id, path, watts, color, animatedPath = path) {
-    if (!Number.isFinite(watts) || watts <= 5) return "";
-    return '<path class="flow-track" stroke="' + color + '" d="' + path + '"/>' +
+    const track = '<path class="flow-track" stroke="' + color + '" d="' + path + '"/>';
+    if (!Number.isFinite(watts) || watts <= 5) return track;
+    return track +
       '<path data-flow="' + id + '" class="flow-active" stroke="' + color +
       '" d="' + animatedPath + '"/>';
   }

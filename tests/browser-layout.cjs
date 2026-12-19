@@ -59,6 +59,13 @@ try{
   update({pv:0,grid:-220});
   ok(!flow("solar") && flow("grid").getAttribute("d")==="M406.7 181H76.3","Wrong live flow state");
   ok(flow("home").getAnimations()[0]===animations[2],"Other paths interrupted home");
+  update({grid:0,home:"unavailable"});
+  const tracks=d.stage.querySelectorAll(".flow-track");
+  ok(tracks.length===3 && !d.stage.querySelector(".flow-active"),"Idle connections must show only their tracks");
+  for (const track of tracks) {
+    const css=getComputedStyle(track);
+    ok(track.getTotalLength()>0 && css.stroke!=="none" && Number(css.opacity)>0 && css.visibility==="visible" && css.display!=="none","Invisible idle track");
+  }
   update(states);
   d=dimensions(490,320);
   ok(d.scale>=0.53,"Artwork too small in the reported layout: "+d.scale);

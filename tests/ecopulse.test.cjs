@@ -203,14 +203,14 @@ test("configured sensors have accessible click targets, missing sensors do not",
   assert.match(fallback,/data-sensor="output" data-entity="sensor.home"/);
 });
 
-test("Inactive sources hide both track and animation, including on live updates", () => {
+test("All tracks stay visible while only active flows animate on live updates", () => {
   const {Card} = setup();
   const card = new Card();
   card.setConfig(base);
   for (const [value, count] of [[6,3],[5,0],[4.9,0],[0,0],[-5,0],[-6,1],["unknown",0],[8,3],["unavailable",0]]) {
     card.hass = {states:Object.fromEntries(["sensor.pv","sensor.grid","sensor.home"].map(id => [id,{state:String(value)}]))};
     const html = card.shadowRoot.innerHTML;
-    assert.equal((html.match(/class="flow-track"/g) || []).length, count);
+    assert.equal((html.match(/class="flow-track"/g) || []).length, 3);
     assert.equal((html.match(/data-flow="/g) || []).length, count);
     if (value === -6) assert.match(html,/data-flow="grid"/);
   }
