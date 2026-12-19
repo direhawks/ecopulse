@@ -9,7 +9,7 @@
       solar: "Solceller", grid: "Elnet", netImport: "NETIMPORT", netExport: "NETEKSPORT",
       home: "HUSFORBRUG", output: "ECOFLOW OUTPUT", price: "AKTUEL ELPRIS",
       gridOk: "NET OK", gridOffline: "NET AFBRUDT", unavailable: "Ikke tilgængelig",
-      chargeSpeed: "Ladehastighed", reserve: "Backupreserve", temperature: "Temperatur",
+      chargeSpeed: "Ladehastighed", reserve: "Reserve", temperature: "Temperatur",
       chargeTime: "OPLADNING", dischargeTime: "AFLADNING", charge: "Opladning",
       discharge: "Afladning", solarProduction: "SOLPRODUKTION", gridConsumption: "FORBRUG FRA ELNET",
       today: "I dag", last30: "Seneste 30 dage", batteryLevel: "Batteriniveau",
@@ -19,7 +19,7 @@
       panelSettings: "Visning", gridPower: "Elnettets effekt", solarPower: "Solcelleeffekt",
       batteryOutput: "EcoFlow-effekt", housePower: "Husforbrug",
       priceSensor: "Elpris", gridStatus: "Netstatus", chargeRate: "Ladehastighed",
-      backupReserve: "Backupreserve", cellTemp: "Batteritemperatur",
+      backupReserve: "Reserve", cellTemp: "Batteritemperatur",
       chargeTimer: "Opladningstid", dischargeTimer: "Afladningstid",
       solarToday: "Solproduktion i dag", solar30: "Solproduktion, 30 dage",
       gridToday: "Netforbrug i dag", grid30: "Netforbrug, 30 dage",
@@ -249,7 +249,7 @@
     const solarTxt = powerText(solar, lang);
     const houseTxt = powerText(house, lang);
     const outputTxt = powerText(output, lang);
-    const gridTxt = (grid < 0 ? "→ " : grid > 0 ? "← " : "") + powerText(grid, lang);
+    const gridTxt = (grid > 0 ? "← " : "") + powerText(grid, lang);
     const activeStatusColor = statusBad ? "#f49b96" : statusOk ? "#9fe2b3" : "#dfc38d";
     return [
       '<svg class="stage" viewBox="0 0 520 422" preserveAspectRatio="xMidYMid meet" role="group" aria-label="', escapeHtml(t.settings), '">',
