@@ -145,7 +145,10 @@ test("reported live case: positive AC-input, zero solar and 207 W home",()=>{
   const conf={...base,entities:{...base.entities,grid:{entity:"sensor.grid"}}};
   const html=render(Card,conf,states);
   assert.match(html,/NETIMPORT/);
-  assert.match(html,/→ 214 /);
+  assert.match(html,/>Reserve<\/text>/);
+  assert.doesNotMatch(html,/Backupreserve/);
+  assert.match(render(Card,{...base,language:"en"},demo),/>Backup reserve<\/text>/);
+  assert.match(html,/data-label="grid-value"[^>]*>214 /);
   assert.match(html,/data-flow="grid"[^>]+d="M76.3 181H406.7"/);
   assert.match(html,/data-flow="home"[^>]+d="M406.7 222H280Q260 222 260 279.4"/);
   assert.doesNotMatch(html,/data-flow="solar"/);
