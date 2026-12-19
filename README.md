@@ -9,6 +9,7 @@
 ## Features
 
 - Solar → EcoFlow, grid ↔ EcoFlow, EcoFlow → home energy-flow visualization.
+- Paths disappear at 5 W or below and when readings are unavailable. Grid flow uses absolute watts and follows import/export direction.
 - EcoFlow battery display with optional SoC (%) sensor and a styled EcoFlow wordmark.
 - Four optional **kWh sensors**: solar today / last 30 days, grid today / last 30 days. Unconfigured values and empty groups are hidden.
 - **Automatic column width or fixed width in pixels**, with a manually configured height. Graphics scale uniformly without distortion. Statistics sit side by side where space permits.
