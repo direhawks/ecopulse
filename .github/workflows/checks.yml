@@ -31,7 +31,7 @@ jobs:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
-      VERSION: v1.2.5
+      VERSION: v1.2.6
     steps:
       - uses: actions/checkout@v4
       - name: Publish tested release
@@ -39,5 +39,5 @@ jobs:
           if gh release view "$VERSION" >/dev/null 2>&1; then
             echo "Release $VERSION already exists."
           else
-            gh release create "$VERSION" ecopulse-card.js --target "$GITHUB_SHA" --title "EcoPulse $VERSION" --notes "Keep active flow animations running during simultaneous sensor updates and when another source stops or reverses direction."
+            gh release create "$VERSION" ecopulse-card.js --target "$GITHUB_SHA" --title "EcoPulse $VERSION" --notes "Keep solar, grid and home connections visible at all times. Hide only the activity markers at 5 W or below and when readings are unavailable."
           fi
