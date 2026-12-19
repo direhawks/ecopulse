@@ -171,6 +171,7 @@
     ".stat-value small{font-size:calc(10px * var(--ep-text-scale));font-weight:400}.stat-value.solar{color:#dfb974}.stat-value.grid{color:var(--ep-grid)}",
     ".flow-track{fill:none;stroke-width:6;stroke-linecap:round;opacity:.22}",
     ".flow-active{fill:none;stroke-width:3;stroke-linecap:round;stroke-dasharray:6 21;animation:ep-flow 1.65s linear infinite;}",
+    ".flow-idle{display:none;}",
     ".no-motion .flow-active{animation:none;stroke-dasharray:none}",
     "@media(prefers-reduced-motion:reduce){.flow-active{animation:none;stroke-dasharray:none}}",
     "@keyframes ep-flow{to{stroke-dashoffset:-54}}",
@@ -193,8 +194,9 @@
 
   function flowPath(id, path, active, color, animatedPath = path) {
     return '<path class="flow-track" stroke="' + color + '" d="' + path + '"/>' +
-      (active ? '<path data-flow="' + id + '" class="flow-active" stroke="' + color +
-      '" d="' + animatedPath + '"/>' : "");
+      '<path' + (active ? ' data-flow="' + id + '"' : '') + ' data-flow-slot="' + id +
+      '" class="' + (active ? "flow-active" : "flow-idle") + '" stroke="' + color +
+      '" d="' + animatedPath + '"/>';
   }
 
   function svgView(c, hass, lang) {
@@ -350,6 +352,44 @@
     return panels.length ? '<div class="stat-row">' + panels.join("") + '</div>' : "";
   }
 
+  // Sensor updates have the same DOM structure. Patch only differing attributes
+  // and text in place; never detach an unchanged SVG path or reset its CSS animation.
+  // The flow slots remain present even when inactive, so other paths stay mounted.
+  function patchLiveChildren(current, next, dirty) {
+    const oldNodes = Array.from(current.childNodes);
+    const newNodes = Array.from(next.childNodes);
+    if (oldNodes.length !== newNodes.length ||
+        oldNodes.some((node, i) => node.nodeType !== newNodes[i].nodeType ||
+          node.nodeName !== newNodes[i].nodeName)) {
+      // Only a changed local subtree needs replacing; ordinary sensor values
+      // never change the structure of the chart.
+      current.replaceChildren(...newNodes.map(node => node.cloneNode(true)));
+      dirty.add(null);
+      return;
+    }
+    for (let i = 0; i < oldNodes.length; i++) {
+      const node = oldNodes[i], fresh = newNodes[i];
+      if (node.nodeType === 3) {
+        if (node.nodeValue !== fresh.nodeValue) {
+          node.nodeValue = fresh.nodeValue;
+          const text = node.parentElement?.closest("text");
+          if (text) dirty.add(text);
+        }
+      } else if (node.nodeType === 1) {
+        for (const attr of Array.from(node.attributes)) {
+          // Fitted label sizes are calculated on the live DOM, not in markup.
+          if (attr.name !== "style" && !fresh.hasAttribute(attr.name))
+            node.removeAttribute(attr.name);
+        }
+        for (const attr of fresh.attributes) {
+          if (node.getAttribute(attr.name) !== attr.value)
+            node.setAttribute(attr.name, attr.value);
+        }
+        patchLiveChildren(node, fresh, dirty);
+      }
+    }
+  }
+
   class EcoPulseCard extends HTMLElement {
     static getStubConfig() {
       return {type: "custom:ecopulse-card", language: "da", width: "auto", height: 460, text_scale: 100, icon_scale: 100,
@@ -367,12 +407,12 @@
       this._config = EcoPulseCard.getStubConfig();
       this._hass = null;
       this._lastSnapshot = "";
+      this._lastConfigKey = "";
     }
     setConfig(c) {
       if (!c || (c.entities !== undefined && typeof c.entities !== "object"))
         throw new Error("EcoPulse: 'entities' must be an object");
       this._config = {...EcoPulseCard.getStubConfig(), ...c};
-      this._lastSnapshot = "";
       this._render();
     }
     set hass(h) {
@@ -414,14 +454,27 @@
         if (!entity && path.startsWith("sensors.")) entity = sensorId(c, path.slice(8));
         return [entity, entity ? this._hass?.states?.[entity]?.state : null];
       });
-      const snapshot = JSON.stringify([c, relevant]);
+      const configKey = JSON.stringify(c);
+      const snapshot = JSON.stringify([configKey, relevant]);
       if (snapshot === this._lastSnapshot) return;
       this._lastSnapshot = snapshot;
       const theme = c.theme === "light" ? "light" : "dark";
       const move = c.animate_flows === false ? "no-motion" : "";
+      const content = '<div class="stage-wrap">' + svgView(c, this._hass, lang) + '</div>' +
+        statsPanel(c, this._hass, lang);
+      const liveCard = this.shadowRoot.querySelector?.("ha-card");
+      if (liveCard && this._lastConfigKey === configKey) {
+        const template = document.createElement("template");
+        template.innerHTML = content;
+        const dirty = new Set();
+        patchLiveChildren(liveCard, template.content, dirty);
+        if (dirty.size) this._fitText(dirty.has(null) ? undefined : dirty);
+        return;
+      }
+      this._lastConfigKey = configKey;
       const html = '<style>' + CARD_CSS + '</style>' +
         '<ha-card class="' + theme + " " + move + '" style="--ep-width:' + width + ';--ep-height:' + height + 'px;--ep-text-scale:' + scalePercent(c.text_scale) / 100 + '">' +
-        '<div class="stage-wrap">' + svgView(c, this._hass, lang) + '</div>' + statsPanel(c, this._hass, lang) + '</ha-card>';
+        content + '</ha-card>';
       const focused = this.shadowRoot.activeElement?.getAttribute("data-sensor");
       this.shadowRoot.innerHTML = html;
       this._fitText();
@@ -431,13 +484,14 @@
       }
     }
 
-    _fitText() {
+    _fitText(dirty) {
       const root = this.shadowRoot;
       if (!root?.querySelectorAll || !this.isConnected) return;
       // Font scaling is independent; only individual labels that would exceed
       // their reserved slot are reduced. Use actual rendered glyph widths.
       const fit = (node, available) => {
         if (!node || available <= 0) return;
+        node.style.fontSize = "";
         const width = node.getComputedTextLength();
         if (width > available) {
           const font = parseFloat(getComputedStyle(node).fontSize);
@@ -445,10 +499,10 @@
         }
       };
       for (const node of root.querySelectorAll("[data-fit-width]"))
-        fit(node, Number(node.getAttribute("data-fit-width")));
+        if (!dirty || dirty.has(node)) fit(node, Number(node.getAttribute("data-fit-width")));
       for (const label of root.querySelectorAll("[data-detail-label]")) {
         const value = root.querySelector('[data-detail-value="' + label.getAttribute("data-detail-label") + '"]');
-        if (!value) continue;
+        if (!value || (dirty && !dirty.has(label) && !dirty.has(value))) continue;
         const available = Number(value.getAttribute("x")) - value.getComputedTextLength() -
           Number(label.getAttribute("x")) - 7;
         fit(label, available);

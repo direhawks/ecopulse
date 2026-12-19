@@ -202,3 +202,15 @@ test("configured sensors have accessible click targets, missing sensors do not",
   const fallback=render(Card,base,{...demo,"sensor.batt":"unavailable"});
   assert.match(fallback,/data-sensor="output" data-entity="sensor.home"/);
 });
+
+test("each energy flow keeps a fixed slot even when idle",()=>{
+  const {Card}=setup();
+  for(const states of [demo,{"sensor.pv":0,"sensor.grid":0,"sensor.home":0}]){
+    const html=render(Card,base,states);
+    for(const key of ["solar","grid","home"])
+      assert.equal((html.match(new RegExp('data-flow-slot="'+key+'"','g'))||[]).length,1);
+  }
+  const idle=render(Card,base,{"sensor.pv":0,"sensor.grid":0,"sensor.home":0});
+  assert.doesNotMatch(idle,/data-flow="/);
+  assert.match(idle,/data-flow-slot="grid" class="flow-idle"/);
+});

@@ -127,7 +127,49 @@ try{
   targets.home.dispatchEvent(new KeyboardEvent("keydown",{key:" ",repeat:true,bubbles:true,composed:true,cancelable:true}));
   ok(events.length===18,"Held key repeats the action");
   el.hass={states:Object.fromEntries(Object.entries({...states,"sensor.home":209}).map(([id,state])=>[id,{state:String(state)}]))};
-  ok(d.root.activeElement?.getAttribute("data-sensor")==="home","Focus lost on sensor refresh");
+  ok(d.root.activeElement===targets.home,"Focus or sensor target replaced on sensor refresh");
+  // Exercise the real CSS animation timeline while values update repeatedly.
+  const update=(changes)=>{el.hass={states:Object.fromEntries(Object.entries({...states,...changes}).map(([id,state])=>[id,{state:String(state)}]))}};
+  update({"sensor.pv":100});
+  const stage=d.root.querySelector(".stage"), card=d.root.querySelector("ha-card");
+  const flows=Object.fromEntries(["solar","grid","home"].map(key=>[key,d.root.querySelector('[data-flow="'+key+'"]')]));
+  const animations=Object.fromEntries(Object.entries(flows).map(([key,path])=>[key,path.getAnimations()[0]]));
+  for(const [key,animation] of Object.entries(animations)){
+    ok(animation,"Missing CSS animation: "+key);
+    animation.currentTime=530;
+  }
+  const mutations=new MutationObserver(()=>{});
+  mutations.observe(card,{subtree:true,childList:true});
+  for(let i=0;i<30;i++){
+    update({"sensor.pv":100+i,"sensor.home":210+i,"sensor.grid":220+i,"sensor.output":210+i,"sensor.soc":70+i/10,
+      "sensor.status":i%2?"NET OK":"offline","sensor.price":1.9+i/100,"sensor.rate":510+i,
+      "sensor.reserve":70+i/10,"sensor.temp":28+i/10,"sensor.charge":"01:"+i,"sensor.discharge":"02:"+i,
+      "sensor.solar1":2+i,"sensor.solar30":300+i,"sensor.grid1":3+i,"sensor.grid30":600+i});
+    ok(d.root.querySelector(".stage")===stage&&d.root.querySelector("ha-card")===card,"Card/diagram replaced by live update");
+    for(const [key,path] of Object.entries(flows)){
+      ok(d.root.querySelector('[data-flow="'+key+'"]')===path,"Flow element replaced: "+key);
+      ok(path.getAnimations()[0]===animations[key]&&animations[key].currentTime>=530,"Flow animation restarted: "+key);
+    }
+    ok(d.root.activeElement===targets.home,"Keyboard focus lost on repeated refresh");
+  }
+  ok(mutations.takeRecords().length===0,"Live updates detached/recreated DOM children");
+  mutations.disconnect();
+  ok(d.root.querySelector('[data-label="home-value"]').textContent.includes("239"),"Home value did not update");
+  ok(d.root.querySelector('[data-sensor="solar_today"]').textContent.includes("31"),"Statistic did not update");
+  update({"sensor.pv":0,"sensor.grid":-200,"sensor.output":"unavailable"});
+  ok(!d.root.querySelector('[data-flow="solar"]')&&d.root.querySelector('[data-flow-slot="solar"]')===flows.solar,"Inactive solar slot removed");
+  ok(getComputedStyle(flows.solar).display==="none","Inactive solar still visible");
+  ok(d.root.querySelector('[data-flow="grid"]')===flows.grid&&flows.grid.getAttribute("d")==="M406.7 181H76.3","Grid direction failed during live refresh");
+  ok(flows.grid.getAnimations()[0]===animations.grid&&flows.home.getAnimations()[0]===animations.home,"Other flows restarted when solar stopped/direction changed");
+  ok(d.root.querySelector('[data-sensor="output"]').getAttribute("data-entity")==="sensor.home","Output fallback target not updated live");
+  update({"sensor.pv":100,"sensor.grid":214});
+  ok(d.root.querySelector('[data-flow="solar"]')===flows.solar&&flows.solar.getAnimations().length===1,"Solar did not resume on same path");
+  ok(flows.home.getAnimations()[0]===animations.home,"Home restarted when solar resumed");
+  ok(d.root.querySelector('[data-sensor="output"]').getAttribute("data-entity")==="sensor.output","Output target did not recover");
+  el.setConfig({...cfg,language:"da",width:"auto",height:460,statistics:cfg.statistics});
+  ok(d.root.querySelector(".stage")===stage,"Identical config unexpectedly recreated diagram");
+  d=dimensions(490,460,false,"da",cfg.statistics,{animate_flows:false});
+  ok(d.root.querySelector('[data-flow="grid"]').getAnimations().length===0,"Disabled animation ignored");
   d=dimensions(490,460,false,"en",{}, {sensors:{}});
   ok(!d.root.querySelector('[data-sensor="price"]')&&!d.root.querySelector('[data-sensor="discharge_time"]'),"Unconfigured sensor is clickable");
   ok(!d.root.querySelector('[data-sensor="solar_today"]'),"Unconfigured statistic is clickable");
@@ -144,7 +186,7 @@ try{
   const report=result.stdout?.match(/<pre id="result">([^<]+)<\/pre>/)?.[1];
   assert.equal(result.status,0,result.stderr);
   assert.equal(report,"ECO_LAYOUT_PASS",report || result.stderr);
-  console.log("Browser layout: six sizes, 18 scale combinations, connections, label spacing, 16 sensor actions and editor controls passed.");
+  console.log("Browser layout: six sizes, 18 scale combinations, connections, label spacing, 16 sensor actions, 30 live refreshes with uninterrupted animation timelines and editor controls passed.");
 } finally {
   fs.rmSync(dir,{recursive:true,force:true});
 }

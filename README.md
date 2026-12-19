@@ -14,7 +14,7 @@
 - **Automatic column width or fixed width in pixels**, with a manually configured height. Graphics scale uniformly without distortion. Statistics sit side by side where space permits.
 - Danish / English labels and independent text/icon size (75–125%), selectable in the Home Assistant visual editor. The integrated EcoFlow display and wordmark scale with the battery icon.
 - Tap or keyboard-activate any configured sensor (including battery level, power, timers and each energy statistic) to open the native Home Assistant more-info dialog.
-- Dark/light appearance, reduced-motion support, optional flow animation.
+- Dark/light appearance, reduced-motion support, optional flow animation. Live sensor updates preserve active energy-flow animations without rebuilding the diagram.
 
 ## Configuration
 
