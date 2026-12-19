@@ -33,6 +33,13 @@ function dimensions(width,height,manual=false,lang="da",stats=cfg.statistics,ext
 }
 try{
   let d=dimensions(490,320);
+  const gridPath=d.root.querySelector('[data-flow="grid"]');
+  const animation=gridPath.getAnimations()[0];
+  for (const [key,time] of [["charge","01:24"],["discharge","02:29"],["charge","00:59"]]) {
+    el.hass={states:{...el.hass.states,["sensor."+key]:{state:time}}};
+    ok(d.root.querySelector('[data-timer="'+key+'"] text:last-child').textContent===time,"Stale "+key);
+    ok(d.root.querySelector('[data-flow="grid"]')===gridPath && gridPath.getAnimations()[0]===animation,"Timer restarted flow");
+  }
   ok(d.scale>=0.53,"Artwork too small in the reported layout: "+d.scale);
   ok(getComputedStyle(d.root.querySelector(".stat-row")).flexDirection==="row","Statistics should sit side by side");
   ok(d.card.scrollHeight<=d.card.clientHeight+1,"Unexpected scrolling in 490×320 card");

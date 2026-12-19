@@ -416,7 +416,25 @@
       });
       const snapshot = JSON.stringify([c, relevant]);
       if (snapshot === this._lastSnapshot) return;
+      // Timer ticks must leave the animated SVG and focused controls mounted.
+      const timerOnly = this._lastSnapshot && relevant.every(([id, value], i) => {
+        const path = FIELDS[i][0];
+        return path === "sensors.charge_time" || path === "sensors.discharge_time" ||
+          (this._readings[i][0] === id && this._readings[i][1] === value);
+      });
+      this._readings = relevant;
       this._lastSnapshot = snapshot;
+      if (timerOnly && this.shadowRoot.querySelector) {
+        for (const key of ["charge", "discharge"]) {
+          const node = this.shadowRoot.querySelector('[data-timer="' + key + '"] text:last-child');
+          const value = stringValue(this._hass, sensorId(c, key + "_time"));
+          if (!node || node.textContent === value) continue;
+          node.textContent = value;
+          node.style.removeProperty("font-size");
+          if (this.isConnected) this._fitLabel(node, Number(node.dataset.fitWidth));
+        }
+        return;
+      }
       const theme = c.theme === "light" ? "light" : "dark";
       const move = c.animate_flows === false ? "no-motion" : "";
       const html = '<style>' + CARD_CSS + '</style>' +
@@ -445,13 +463,13 @@
         }
       };
       for (const node of root.querySelectorAll("[data-fit-width]"))
-        fit(node, Number(node.getAttribute("data-fit-width")));
+        this._fitLabel(node, Number(node.getAttribute("data-fit-width")));
       for (const label of root.querySelectorAll("[data-detail-label]")) {
         const value = root.querySelector('[data-detail-value="' + label.getAttribute("data-detail-label") + '"]');
         if (!value) continue;
         const available = Number(value.getAttribute("x")) - value.getComputedTextLength() -
           Number(label.getAttribute("x")) - 7;
-        fit(label, available);
+        this._fitLabel(label, available);
       }
     }
   }
