@@ -40,6 +40,27 @@ try{
     ok(d.root.querySelector('[data-timer="'+key+'"] text:last-child').textContent===time,"Stale "+key);
     ok(d.root.querySelector('[data-flow="grid"]')===gridPath && gridPath.getAnimations()[0]===animation,"Timer restarted flow");
   }
+  const update = changes => {
+    const readings = {...el.hass.states};
+    for (const [key,value] of Object.entries(changes)) readings["sensor."+key]={state:String(value)};
+    el.hass={states:readings};
+  };
+  const flow = id => d.root.querySelector('[data-flow="'+id+'"]');
+  update({pv:57,grid:423,home:411,output:411,charge:"12 t 45 m"});
+  const paths=["solar","grid","home"].map(flow);
+  const animations=paths.map(path=>path.getAnimations()[0]);
+  ok(animations.every(Boolean),"Expected three active animations");
+  for (let i=0;i<10;i++) {
+    update({pv:58+i,grid:424+i,home:412+i,output:412+i,charge:"12 t "+(44-i)+" m",grid1:4.08+i});
+    update({grid:425+i,home:413+i,output:413+i});
+    paths.forEach((path,j)=>ok(path.isConnected && path.getAnimations()[0]===animations[j],"Mixed readings restarted flow "+j));
+  }
+  ok(d.stage.textContent.includes("434") && d.stage.textContent.includes("12 t 35 m"),"Stale mixed readings");
+  update({pv:0,grid:-220});
+  ok(!flow("solar") && flow("grid").getAttribute("d")==="M406.7 181H76.3","Wrong live flow state");
+  ok(flow("home").getAnimations()[0]===animations[2],"Other paths interrupted home");
+  update(states);
+  d=dimensions(490,320);
   ok(d.scale>=0.53,"Artwork too small in the reported layout: "+d.scale);
   ok(getComputedStyle(d.root.querySelector(".stat-row")).flexDirection==="row","Statistics should sit side by side");
   ok(d.card.scrollHeight<=d.card.clientHeight+1,"Unexpected scrolling in 490×320 card");

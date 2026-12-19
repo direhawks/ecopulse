@@ -276,9 +276,9 @@
       '<path d="M19-4 44 18M31-8 57 13M13 8 57-5M21 18 65 5" stroke="#91a5b8" stroke-width=".8" fill="none"/>',
       '<path d="M25 24v11m27-19v11" stroke="#8c959f" stroke-width="3"/></g>',
       '<text x="260" y="117" text-anchor="middle" class="muted">', escapeHtml(t.solar.toUpperCase()), '</text>',
-      flowPath("solar", lineSolar, solar, "#dbb56a"),
-      flowPath("grid", lineGrid, Math.abs(grid), "#69bfff", grid > 0 ? reverseGrid : lineGrid),
-      flowPath("home", lineHome, house, "#8ae6af"),
+      '<g>', flowPath("solar", lineSolar, solar, "#dbb56a"), '</g>',
+      '<g>', flowPath("grid", lineGrid, Math.abs(grid), "#69bfff", grid > 0 ? reverseGrid : lineGrid), '</g>',
+      '<g>', flowPath("home", lineHome, house, "#8ae6af"), '</g>',
       '<g data-icon="grid" transform="translate(45 181) scale(' + gridScale + ') translate(-15 -26)" filter="url(#epShadow)" stroke="#a2c2d7" stroke-width="2.7" fill="none" stroke-linejoin="round">',
       '<path d="M15 0 0 52M15 0l15 52M-3 15h36M-7 29h44M5 29l20 16M25 29 5 45M2 45h26"/></g>',
       '<text data-label="grid-value" x="8" y="253" font-size="25" fill="var(--ep-grid)" font-weight="650">', gridTxt,
@@ -416,24 +416,27 @@
       });
       const snapshot = JSON.stringify([c, relevant]);
       if (snapshot === this._lastSnapshot) return;
-      // Timer ticks must leave the animated SVG and focused controls mounted.
-      const timerOnly = this._lastSnapshot && relevant.every(([id, value], i) => {
-        const path = FIELDS[i][0];
-        return path === "sensors.charge_time" || path === "sensors.discharge_time" ||
-          (this._readings[i][0] === id && this._readings[i][1] === value);
-      });
-      this._readings = relevant;
+      const live = this._lastSnapshot && this.shadowRoot.querySelector?.(".stage");
       this._lastSnapshot = snapshot;
-      if (timerOnly && this.shadowRoot.querySelector) {
-        for (const key of ["charge", "discharge"]) {
-          const node = this.shadowRoot.querySelector('[data-timer="' + key + '"] text:last-child');
-          const value = stringValue(this._hass, sensorId(c, key + "_time"));
-          if (!node || node.textContent === value) continue;
-          node.textContent = value;
-          node.style.removeProperty("font-size");
-          if (this.isConnected) this._fitLabel(node, Number(node.dataset.fitWidth));
+      if (live) {
+        // With unchanged configuration each SVG child has a fixed slot.
+        // Each flow keeps its slot even when its paths are switched off.
+        const template = document.createElement("template");
+        template.innerHTML = svgView(c, this._hass, lang) + statsPanel(c, this._hass, lang);
+        const next = template.content.firstElementChild;
+        const values = template.content.querySelectorAll(".stat-value");
+        const current = this.shadowRoot.querySelectorAll(".stat-value");
+        if (live.childElementCount === next.childElementCount && current.length === values.length) {
+          Array.from(next.children).forEach((node, i) => {
+            const previous = live.children[i];
+            if (!previous.isEqualNode(node)) previous.replaceWith(node);
+          });
+          values.forEach((value, i) => {
+            if (!current[i].isEqualNode(value)) current[i].replaceWith(value);
+          });
+          this._fitText();
+          return;
         }
-        return;
       }
       const theme = c.theme === "light" ? "light" : "dark";
       const move = c.animate_flows === false ? "no-motion" : "";
