@@ -52,9 +52,9 @@ test("Danish and English translate all visible built-in labels",()=>{
   assert.match(da,/AKTUEL ELPRIS/);assert.match(da,/HUSFORBRUG/);
   assert.match(en,/ELECTRICITY PRICE/);assert.match(en,/HOME CONSUMPTION/);
   assert.match(en,/GRID IMPORT/);assert.match(en,/CHARGING/);assert.match(en,/DISCHARGING/);
-  const e=new Editor();e.setConfig({...base,language:"en"});
-  assert.match(e.innerHTML,/Solar production today/);assert.match(e.innerHTML,/Language/);
-  assert.doesNotMatch(e.innerHTML,/Solproduktion i dag/);
+  const e=new Editor();e.open="stats";e.setConfig({...base,language:"en"});
+  assert.match(e.shadowRoot.innerHTML,/Solar production today/);e.scope="all";e.panel="card";e.render();assert.match(e.shadowRoot.innerHTML,/Language/);
+  assert.doesNotMatch(e.shadowRoot.innerHTML,/Solproduktion i dag/);
 });
 
 test("battery display reads actual SOC, not backup reserve",()=>{
@@ -131,12 +131,12 @@ test("auto width tracks the parent column; numeric widths remain fixed",()=>{
     assert.match(html,/--ep-width:100%;--ep-height:420px;--ep-text-scale:1/);
   }
   assert.match(render(Card,{...base,width:490},demo),/--ep-width:490px/);
-  const editor=new Editor();editor.setConfig({...base,width:"auto",language:"en"});
-  assert.match(editor.innerHTML,/Automatic \(column width\)/);
-  assert.doesNotMatch(editor.innerHTML,/data-input="width"/);
-  assert.match(editor.innerHTML,/Invert grid sensor sign/);
+  const editor=new Editor();editor.scope="all";editor.panel="card";editor.setConfig({...base,width:"auto",language:"en"});
+  assert.match(editor.shadowRoot.innerHTML,/Automatic \(column width\)/);
+  assert.doesNotMatch(editor.shadowRoot.innerHTML,/data-input="width"/);
+  assert.match(editor.shadowRoot.innerHTML,/Invert grid sensor sign/);
   editor.setConfig({...base,width:490});
-  assert.match(editor.innerHTML,/data-input="width" type="number" value="490"/);
+  assert.match(editor.shadowRoot.innerHTML,/data-input="width" type="number" value="490"/);
 });
 
 test("reported live case: positive AC-input, zero solar and 207 W home",()=>{
@@ -175,14 +175,14 @@ test("independent typography and device size settings are bounded and localized"
   html=render(Card,{...base,text_scale:"invalid",icon_scale:"invalid"},demo);
   assert.match(html,/--ep-text-scale:1"/);
   assert.match(html,/data-icon="battery"[^>]+scale\(1.05\)/);
-  const editor=new Editor();
+  const editor=new Editor();editor.scope="all";editor.panel="sizes";
   editor.setConfig({...base,language:"da",text_scale:110,icon_scale:90});
-  assert.match(editor.innerHTML,/Tekststørrelse/);
-  assert.match(editor.innerHTML,/Ikonstørrelse/);
-  assert.match(editor.innerHTML,/data-input="text_scale" type="number" min="75" max="125" step="5" value="110"/);
+  assert.match(editor.shadowRoot.innerHTML,/Tekststørrelse/);
+  assert.match(editor.shadowRoot.innerHTML,/Ikonstørrelse/);
+  assert.match(editor.shadowRoot.innerHTML,/data-input="text_scale" type="number" min="75" max="125" step="5" value="110"/);
   editor.setConfig({...base,language:"en"});
-  assert.match(editor.innerHTML,/Text size/);
-  assert.match(editor.innerHTML,/Icon size/);
+  assert.match(editor.shadowRoot.innerHTML,/Text size/);
+  assert.match(editor.shadowRoot.innerHTML,/Icon size/);
 });
 
 test("house is lowered and timer boxes have a clear output-label gap",()=>{
