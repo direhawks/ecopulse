@@ -31,7 +31,7 @@ jobs:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
-      VERSION: v1.3.0
+      VERSION: v1.3.1
     steps:
       - uses: actions/checkout@v4
       - name: Publish tested release
@@ -39,5 +39,5 @@ jobs:
           if gh release view "$VERSION" >/dev/null 2>&1; then
             echo "Release $VERSION already exists."
           else
-            gh release create "$VERSION" ecopulse-card.js --target "$GITHUB_SHA" --title "EcoPulse $VERSION" --notes "HomePulse-style editor with card, group and sensor settings. Adjust colours, opacity, spacing, text, icons, power paths and numeric rules while keeping existing card defaults."
+            gh release create "$VERSION" ecopulse-card.js --target "$GITHUB_SHA" --title "EcoPulse $VERSION" --notes "Live height and width sliders scale the complete card, including text, icons, power paths and statistics. Existing dashboards retain their layout."
           fi

@@ -152,6 +152,9 @@
     "--ep-panel:#11161b;--ep-panel-border:#414a53;--ep-grid:#79c7ff;--ep-battery:#9fe8b7;}",
     "ha-card.light{--ep-top:#f4f6f8;--ep-bottom:#e2e8ee;--ep-fg:#202e3a;--ep-muted:#586978;--ep-border:#b4c1ce;",
     "--ep-panel:#ffffff;--ep-panel-border:#c3ced8;--ep-grid:#157ab8;--ep-battery:#14895a;}",
+    "ha-card:has(.scaled-body){max-width:100%;margin-inline:auto;}",
+    ".scaled-body{display:flex;flex-direction:column;flex:1 1 0;min-height:0;gap:inherit;container:ecopulse / inline-size}",
+    ".scaled-body .stage-wrap{min-height:0}",
     ".stage-wrap{flex:1 1 0;min-height:min(200px,42cqw);min-width:0;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;overflow:hidden;}",
     ".stage{font-family:system-ui,sans-serif;width:100%;height:100%;min-height:0;max-height:100%;display:block;overflow:hidden;}",
     ".muted{fill:var(--ep-muted);font-family:system-ui,sans-serif;font-size:calc(12px * var(--ep-text-scale));letter-spacing:.15px;}",
@@ -511,6 +514,9 @@
     return panels.length ? '<div class="stat-row">' + panels.join("") + '</div>' : "";
   }
 
+  const mountedCards = new Set();
+  const cardPixels = (n,d) => Number.isFinite(Number(n)) && Number(n)>0 ? Math.round(Number(n)) : d;
+
   class EcoPulseCard extends HTMLElement {
     static getStubConfig() {
       return {type: "custom:ecopulse-card", language: "da", width: "auto", height: 460, text_scale: 100, icon_scale: 100,
@@ -532,7 +538,21 @@
     setConfig(c) {
       if (!c || (c.entities !== undefined && typeof c.entities !== "object"))
         throw new Error("EcoPulse: 'entities' must be an object");
-      this._config = {...EcoPulseCard.getStubConfig(), ...c};
+      const next = {...EcoPulseCard.getStubConfig(), ...c};
+      // Slider preview must not recreate running flow animations.
+      const frame=this.shadowRoot.querySelector?.("ha-card");
+      if(frame && next.scale_card && this._config.scale_card) {
+        const {height,width,...rest}=next;
+        const {height:oldH,width:oldW,...oldRest}=this._config;
+        if(JSON.stringify(rest)===JSON.stringify(oldRest)){
+          this._config=next;
+          frame.style.setProperty("--ep-width",width==="auto"?"100%":cardPixels(width,760)+"px");
+          frame.style.setProperty("--ep-height",cardPixels(height,460)+"px");
+          this._observeSize();
+          return;
+        }
+      }
+      this._config=next;
       this._lastSnapshot = "";
       this._render();
     }
@@ -541,7 +561,35 @@
       this._render();
     }
     get hass() { return this._hass; }
-    connectedCallback() { this._render(); this._fitText(); }
+    connectedCallback() {
+      mountedCards.add(this);
+      this._render();
+      this._observeSize();
+      this._fitText();
+    }
+    disconnectedCallback() {
+      mountedCards.delete(this);
+      this._resize?.disconnect();
+    }
+    _observeSize() {
+      this._resize?.disconnect();
+      if (!this.isConnected || !this._config.scale_card || !this.shadowRoot.querySelector) return;
+      const frame=this.shadowRoot.querySelector("ha-card");
+      const content=frame?.querySelector(".scaled-body");
+      if (!content) return;
+      // Use one zoom for the diagram and statistics. The SVG retains its aspect ratio.
+      const fit=()=>{
+        const css=getComputedStyle(frame);
+        const w=frame.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight);
+        const h=frame.clientHeight-parseFloat(css.paddingTop)-parseFloat(css.paddingBottom);
+        if(w<=0 || h<=0) return;
+        const zoom=Math.max(.15,Math.min(w/410,h/438));
+        content.style.zoom=String(zoom);
+      };
+      fit();
+      this._resize=new ResizeObserver(fit);
+      this._resize.observe(frame);
+    }
     getCardSize() { return Math.max(1, Math.ceil((Number(this._config.height) || 460) / 50)); }
 
     _sensorAction(event) {
@@ -563,12 +611,8 @@
       const c = this._config, lang = languageOf(c);
       // Dimensions are user-defined. The SVG viewBox scales uniformly (meet),
       // so even very wide/tall cards never distort the visual components.
-      const dimension = (value, fallback) => {
-        const n = Number(value);
-        return Number.isFinite(n) && n > 0 ? Math.round(n) : fallback;
-      };
-      const width = c.width == null || c.width === "auto" ? "100%" : dimension(c.width, 760) + "px";
-      const height = dimension(c.height, 460);
+      const width = c.width == null || c.width === "auto" ? "100%" : cardPixels(c.width, 760) + "px";
+      const height = cardPixels(c.height, 460);
       const relevant = FIELDS.map(([path]) => {
         let entity = getPath(c, path);
         if (!entity && path === "entities.battery.0.entity") entity = c.entities?.battery?.entity;
@@ -604,10 +648,13 @@
       const move = c.animate_flows === false ? "no-motion" : "";
       const html = '<style>' + CARD_CSS + appearance(c) + '</style>' +
         '<ha-card class="' + theme + " " + move + '" style="--ep-width:' + width + ';--ep-height:' + height + 'px;--ep-text-scale:' + scalePercent(c.text_scale) / 100 + '">' +
-        '<div class="stage-wrap">' + svgView(c, this._hass, lang) + '</div>' + statsPanel(c, this._hass, lang) + '</ha-card>';
+        (c.scale_card ? '<div class="scaled-body">' : '') +
+        '<div class="stage-wrap">' + svgView(c, this._hass, lang) + '</div>' + statsPanel(c, this._hass, lang) +
+        (c.scale_card ? '</div>' : '') + '</ha-card>';
       const focused = this.shadowRoot.activeElement?.getAttribute("data-sensor");
       this.shadowRoot.innerHTML = html;
       decorate(this.shadowRoot,c,this._hass);
+      this._observeSize();
       this._fitText();
       if (focused) {
         const match = Array.from(this.shadowRoot.querySelectorAll("[data-sensor]")).find(node => node.getAttribute("data-sensor") === focused);
@@ -714,6 +761,12 @@
     .identity small{font-size:11px;font-weight:550;display:block;margin-bottom:1px}
     .identity strong{font-size:17px;letter-spacing:-.45px;font-weight:640}
 
+    .dimensions{display:grid;gap:9px;padding:12px;border:1px solid var(--hair);border-radius:12px;background:var(--surface)}
+    .dimensions summary{cursor:pointer;font-weight:650;color:var(--link)}
+    .dimensions label{display:grid;grid-template-columns:1fr auto;align-items:center;margin-top:8px}
+    .dimensions output{font-variant-numeric:tabular-nums;color:var(--fg)}
+    .dimensions input{grid-column:1/-1;padding:0;min-height:28px}
+    .dimensions .tools{margin-top:8px}
     .scale{display:grid;grid-template-columns:1fr 72px 34px;gap:6px;align-items:center}
     .scale span{grid-column:1/-1;color:var(--sub);font-size:12px}
     .two,.tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;align-items:end}
@@ -739,6 +792,11 @@
       this.shadowRoot.querySelectorAll?.("ha-entity-picker").forEach(el=>el.hass=h);
     }
     get hass(){return this._hass;}
+    _previewWidth(){
+      const card=[...mountedCards].reverse().find(el=>el.offsetWidth &&
+        JSON.stringify(el._config.entities)===JSON.stringify(this._config.entities));
+      return card?.shadowRoot.querySelector("ha-card")?.offsetWidth || this.clientWidth || 430;
+    }
     setConfig(c){
       if(this.ready && JSON.stringify(c)===JSON.stringify(this._config)) return;
       this._config=JSON.parse(JSON.stringify(c||EcoPulseCard.getStubConfig()));
@@ -749,6 +807,9 @@
       if(path==="entities.battery.0.entity" && next.entities?.battery && !Array.isArray(next.entities.battery))
         path="entities.battery.entity";
       putPath(next,path,value);
+      this._commit(next,refresh);
+    }
+    _commit(next,refresh=true){
       this._config=JSON.parse(JSON.stringify(next));
       this.dispatchEvent(new CustomEvent("config-changed",{detail:{config:this._config},bubbles:true,composed:true}));
       if(refresh) this.render();
@@ -803,17 +864,24 @@
       const color=(p,label,d)=>`<div class="scale"><span>${label}</span><input aria-label="${label}" data-input="${p}" type="color" value="${hex(val(p))||d}"><input aria-label="Hex" data-hex="${p}" value="${hex(val(p))||d}" maxlength="7">${reset(p)}</div>`;
       const toggle=(p,label,d=true)=>`<label class="check"><input type="checkbox" data-checkbox="${p}" ${(getPath(c,p)??d)?"checked":""}>${label}</label>`;
       const select=(p,label,v,options)=>`<label>${label}<select data-input="${p}">${Object.entries(options).map(([k,l])=>`<option value="${k}" ${v===k?"selected":""}>${l}</option>`).join("")}</select></label>`;
-      const size=(p,label,d)=>`<label>${label}<input data-input="${p}" type="number" value="${esc(c[p]??d)}" min="1"></label>`;
       const text=(p,label,placeholder)=>`<label>${label}<input data-input="${p}" value="${esc(getPath(c,p))}" placeholder="${esc(placeholder)}"></label>`;
       const auto=c.width==null||c.width==="auto",a="appearance.",opacity=tr("Opacitet (%)","Opacity (%)");
+      const dimensions=()=>{
+        const slider=(key,label,value,min,max)=>
+          '<label>'+label+'<output>'+(key==="width"&&auto?"Auto · ":"")+value+' px</output>'+
+          '<input type="range" data-dimension="'+key+'" min="'+Math.min(min,value)+'" max="'+Math.max(max,value)+'" value="'+value+'"></label>';
+        return '<details class="dimensions" '+(this.quickOpen!==false?'open':'')+'><summary>'+tr("Hele kortets størrelse","Whole card size")+'</summary>'+
+          slider("height",tr("Højde","Height"),cardPixels(c.height,460),160,1200)+
+          slider("width",tr("Bredde","Width"),cardPixels(c.width,this._previewWidth()),180,1600)+
+          '<div class="tools">'+button("autoWidth",t.autoWidth)+button("resetSize",tr("Nulstil størrelse","Reset size"))+'</div></details>';
+      };
       const margins=p=>"<h3>"+tr("Ydre marginer i px","Outer margins in px")+"</h3>"+["top","right","bottom","left"].map((k,i)=>num(p+"margin_"+k,tr(["Top","Højre","Bund","Venstre"],["Top","Right","Bottom","Left"])[i],0)).join("");
       const rules=Array.isArray(effective.rules)?effective.rules:[];
       const content=()=>{
         switch(this.panel){
           case "card":return select("language",t.lang,lang,{da:"Dansk",en:"English"})+
             select("theme",t.theme,c.theme||"dark",{dark:t.themeDark,light:t.themeLight})+
-            select("width_mode",t.widthMode,auto?"auto":"manual",{auto:t.autoWidth,manual:t.manualWidth})+
-            (auto?"":size("width",t.width,760))+size("height",t.height,460)+toggle("show_logo",t.showLogo)+toggle("animate_flows",t.showFlows)+
+            dimensions()+toggle("show_logo",t.showLogo)+toggle("animate_flows",t.showFlows)+
             toggle("entities.grid.invert_state_values",t.invertGrid)+`<small>${t.note}</small>`;
           case "entity":return (scope==="gridStatus"||scope==="batteryLevel"?"":text(prefix+"name",tr("Navn","Name"),title))+
             `<ha-entity-picker data-entity="${field[0]}"></ha-entity-picker>`+
@@ -851,13 +919,36 @@
       };
 
 
-      const page=!scope?tree():!this.panel?menu():back(title)+`<div class="stitle">${icon(labels[this.panel][0])}<strong>${labels[this.panel][1]}</strong></div><div class="area">${content()}</div>`;
+      const page=!scope?dimensions()+tree():!this.panel?menu():back(title)+`<div class="stitle">${icon(labels[this.panel][0])}<strong>${labels[this.panel][1]}</strong></div><div class="area">${content()}</div>`;
       root.innerHTML=`<style>${EDITOR_CSS}</style><section>${page}</section>`;
       this.ready=true;
       const each=(q,fn)=>root.querySelectorAll?.(q).forEach(fn);
+      each(".dimensions",box=>box.ontoggle=()=>{
+        if(!box.isConnected) return;
+        this.quickOpen=box.open;
+        if(box.open && this._config.width==="auto"){
+          const range=box.querySelector('[data-dimension="width"]');
+          range.value=this._previewWidth();
+          range.previousElementSibling.textContent="Auto · "+range.value+" px";
+        }
+      });
+      each("[data-dimension]",el=>{
+        const update=()=>{
+          const key=el.dataset.dimension, n=Number(el.value);
+          el.previousElementSibling.textContent=n+" px";
+          if(this._config[key]!==n || !this._config.scale_card)
+            this._commit({...this._config,scale_card:true,[key]:n},false);
+        };
+        el.oninput=el.onchange=update;
+      });
       each("[data-cmd]",el=>el.onclick=()=>{
         const [cmd,arg]=el.dataset.cmd.split(":");
         switch(cmd){
+          case "autoWidth":return this._change("width","auto");
+          case "resetSize":{
+            const {scale_card,width,height,...rest}=this._config;
+            return this._commit({...rest,width:"auto",height:460});
+          }
           case "fold":this.open=this.open===arg?"":arg;break;
           case "scope":this.scope=arg;break;
           case "panel":this.panel=arg;break;
@@ -913,7 +1004,6 @@
       });
       each("[data-input]",el=>el.onchange=()=>{
         const p=el.dataset.input;
-        if(p==="width_mode")return this._change("width",el.value==="auto"?"auto":760);
         let value=el.value.trim();
         if(el.type==="number"&&value!=="") value=Math.round(bounded(value,1,Number(el.min),Number(el.max||10000)));
         if(p===prefix+"icon"&&value&&!localIcon(value)&&!mdiIcon(value)){
