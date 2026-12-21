@@ -40,3 +40,4 @@ jobs:
             echo "Release $VERSION already exists."
           else
             gh release create "$VERSION" ecopulse-card.js --target "$GITHUB_SHA" --title "EcoPulse $VERSION" --notes "HomePulse-style editor with card, group and sensor settings. Adjust colours, opacity, spacing, text, icons, power paths and numeric rules while keeping existing card defaults."
+          fi
