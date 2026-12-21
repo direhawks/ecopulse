@@ -191,6 +191,160 @@
     ".empty-data{color:var(--ep-muted)}"
   ].join("");
 
+
+  const bounded = (n, fallback, min=0, max=100) =>
+    cleanNumber(n) === null ? fallback : Math.min(max, Math.max(min, cleanNumber(n)));
+  const hex = s => typeof s === "string" && /^#[\da-f]{6}$/i.test(s) ? s : "";
+  const paint = (color, opacity) => `color-mix(in srgb, ${color} ${bounded(opacity,100)}%, transparent)`;
+  const device = {solarPower:"solar",gridPower:"grid",batteryOutput:"battery",housePower:"house"};
+  const groups = {power:"powerEntities",extra:"accessorySensors",stats:"energyStats"};
+  const styleOf = (c,group,key) => ({...c.styles?.all,...c.styles?.[group],...c.styles?.[key]});
+  const entityFor = (c,path) => path.startsWith("sensors.") ? sensorId(c,path.slice(8)) :
+    path==="entities.battery.0.entity" && !Array.isArray(c.entities?.battery) ?
+      c.entities?.battery?.entity : getPath(c,path);
+  const embeddedIcon = src => typeof src==="string" && src.length<5600000 && /^data:image\/(?:png|jpeg|gif|svg\+xml|webp);base64,[A-Za-z0-9+/]+=*$/.test(src);
+  const epIconFormats = {png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',svg:'image/svg+xml',webp:'image/webp'};
+  const epIconAccept = [...new Set(Object.values(epIconFormats))].join(',');
+  const epIconHelp = t=>t('PNG, JPG, GIF, SVG eller WebP · maks. 4 MB','PNG, JPG, GIF, SVG or WebP · max. 4 MB');
+
+  async function readIcon(file,t) {
+    const extension = file.name.split('.').pop().toLowerCase();
+    const type = !file.type || file.type==='application/octet-stream' || file.type==='image/jpg'
+      ? epIconFormats[extension] : file.type;
+    if (file.size > 4 * 1024 * 1024 || !Object.values(epIconFormats).includes(type)) {
+      throw Error(epIconHelp(t));
+    }
+    const blob = file.type===type ? file : file.slice(0,file.size,type);
+    let url;
+    try {
+      const image = new Image();
+      // Canvas freezes animation at one frame. Preserve GIF frames and SVG vectors.
+      if (type==='image/gif' || type==='image/svg+xml') {
+        const source = await new Promise((resolve,reject)=>{
+          const reader = new FileReader();
+          reader.onload = ()=>resolve(reader.result);
+          reader.onerror = reject;
+          reader.readAsDataURL(blob);
+        });
+        if (epIconType(source)!=='image') throw Error();
+        image.src = source;
+        await image.decode();
+        return source;
+      }
+      url = URL.createObjectURL(blob);
+      image.src = url;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      const side = units(iconSize,96,96,epIconRange[1]);
+      const scale = Math.min(1, side / Math.max(image.naturalWidth, image.naturalHeight));
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+      canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL('image/png');
+    } catch {
+      throw Error(t('Billedet kunne ikke læses.', 'Unable to read this image.'));
+    } finally { if (url) URL.revokeObjectURL(url); }
+  }
+  const localIcon = src => typeof src==="string" && /^\/local\/(?!.*\.\.)[\w./ -]+\.(png|jpe?g|gif|svg|webp)$/i.test(src);
+  const mdiIcon = src => typeof src==="string" && /^mdi:[a-z0-9-]+$/.test(src);
+
+  // The card, panel fills and their contents have independent alpha channels.
+  function appearance(c) {
+    const s=c.appearance || {}, rules=[];
+    const css=(selector,body)=>rules.push(selector+"{"+body+"}");
+    if (hex(s.background) || s.opacity != null) {
+      const stop = name => paint(hex(s.background) || "var(--ep-"+name+")",s.opacity);
+      css("ha-card","background:linear-gradient(145deg,"+stop("top")+","+stop("bottom")+")");
+    }
+    const px=k=>bounded(s[k],0,0,64)+"px";
+    const sides=["top","right","bottom","left"];
+    if (sides.some(k=>s["margin_"+k]!=null))
+      css(":host","padding:"+sides.map(k=>px("margin_"+k)).join(" "));
+    for(const [key,property] of Object.entries({radius:"border-radius",gap:"gap",padding_x:"padding-inline",padding_y:"padding-block",border_width:"border-width"}))
+      if(s[key]!=null) css("ha-card",property+":"+px(key));
+    if(hex(s.border)) css("ha-card","border-color:"+s.border);
+    for(const [id,selector] of Object.entries({price:".panel-bg:first-of-type",details:".panel-bg:nth-of-type(2)",charge:"[data-timer=charge] rect",discharge:"[data-timer=discharge] rect"})){
+      const custom=hex(s[id+"_color"]),alpha=s[id+"_opacity"];
+      if(custom) css(".stage "+selector,"fill:"+custom);
+      if(alpha!=null) css(".stage "+selector,"fill-opacity:"+bounded(alpha,100)/100);
+    }
+    if(hex(s.solar_heading)) css(".stat-head.solar","color:"+s.solar_heading);
+    if(hex(s.grid_heading)) css(".stat-head.grid","color:"+s.grid_heading);
+    if(s.heading_size!=null) css(".stat-head","font-size:"+bounded(s.heading_size,10,6,36)+"px");
+    if(s.shadow===false) css("ha-card","box-shadow:none");
+    if(s.min_height!=null) css("ha-card","min-height:"+bounded(s.min_height,0,0,1200)+"px");
+    if(s.panel_radius!=null) {
+      css(".stat-group","border-radius:"+px("panel_radius"));
+      css(".panel-bg,[data-timer] rect","rx:"+px("panel_radius"));
+    }
+    if(s.stat_gap!=null) css(".stat-row,.stat-cells","gap:"+px("stat_gap"));
+    if(s.panel_padding!=null) css(".stat-group","padding:"+px("panel_padding"));
+    if(hex(s.panel_border)) {
+      css(".panel-bg,[data-timer] rect","stroke:"+s.panel_border);
+      css(".stat-group","border-color:"+s.panel_border);
+    }
+    if(hex(s.panel_color)) css(".panel-bg,[data-timer] rect","fill:"+s.panel_color);
+    if(s.panel_opacity!=null) css(".panel-bg,[data-timer] rect","fill-opacity:"+bounded(s.panel_opacity,100)/100);
+    if(hex(s.panel_color)||s.panel_opacity!=null)
+      css("ha-card .stat-group","background:"+paint(hex(s.panel_color)||"var(--ep-panel)",s.panel_opacity));
+    if(s.track_opacity!=null) css(".flow-track","opacity:"+bounded(s.track_opacity,22)/100);
+    if(s.flow_opacity!=null) css(".flow-active","opacity:"+bounded(s.flow_opacity,100)/100);
+    if(s.flow_width!=null) css(".flow-active","stroke-width:"+bounded(s.flow_width,3,1,8));
+    if(s.track_width!=null) css(".flow-track","stroke-width:"+bounded(s.track_width,6,1,12));
+    if(s.speed!=null) css(".flow-active","animation-duration:"+bounded(s.speed,1650,300,6000)+"ms");
+    return rules.join("");
+  }
+
+  // Apply sensor overrides before comparing SVG slots, keeping live paths mounted.
+  function decorate(root,c,hass) {
+    if(!c.styles || !root.querySelector) return;
+    for(const [path,key,group] of FIELDS) {
+      const s=styleOf(c,group,key);
+      const value=root.querySelector('[data-reading="'+key+'"]');
+      const label=root.querySelector('[data-caption="'+key+'"]');
+      const raw=numberOf(hass,entityFor(c,path));
+      const rule=Array.isArray(s.rules) && s.rules.find(r=>r && hex(r.color) && raw!==null &&
+        (r.min==null || raw>=r.min) && (r.max==null || raw<=r.max));
+      for(const [node,kind] of [[value,"value"],[label,"label"]]) {
+        if(!node) continue;
+        const color=hex(kind==="value" && rule?.color)||hex(s[kind+"_color"]);
+        if(color) node.style[group==="stats"?"color":"fill"]=color;
+        if(s[kind+"_size"]!=null) node.style.fontSize=bounded(s[kind+"_size"],14,6,36)+"px";
+        if(s.text_opacity!=null) node.style.opacity=bounded(s.text_opacity,100)/100;
+        if(kind==="label" && typeof s.name==="string" && s.name.trim()) {
+          node.textContent=s.name;
+          if(group==="power" && !node.hasAttribute("data-fit-width"))
+            node.setAttribute("data-fit-width",key==="solarPower"?"124":"156");
+        }
+        if(group!=="stats" && (s.offset_x || s.offset_y))
+          node.style.transform=`translate(${bounded(s.offset_x,0,-40,40)}px,${bounded(s.offset_y,0,-40,40)}px)`;
+      }
+      if(group==="stats" && value) {
+        const cell=value.parentElement;
+        for(const side of ["top","right","bottom","left"])
+          if(s["margin_"+side]!=null) cell.style.setProperty("margin-"+side,bounded(s["margin_"+side],0,0,64)+"px");
+      }
+      const id=device[key];
+      if(!id) continue;
+      const icon=root.querySelector('[data-icon="'+id+'"]');
+      if(!icon) continue;
+      if(s.icon_opacity!=null) icon.style.opacity=bounded(s.icon_opacity,100)/100;
+      const tint=hex(s.icon_color);
+      const src=s.icon;
+      if(localIcon(src)||embeddedIcon(src)||mdiIcon(src)) {
+        const [x,y,w,h]={solar:[0,-13,74,48],grid:[-7,0,44,52],battery:[0,0,92,90],house:[-25,-23,50,52]}[id];
+        const box=`x="${x}" y="${y}" width="${w}" height="${h}"`;
+        icon.innerHTML=!mdiIcon(src)?`<image ${box} href="${escapeHtml(src)}"/>`:
+          `<foreignObject ${box}><div style="display:grid;place-items:center;height:100%;color:${tint||"var(--ep-fg)"};--mdc-icon-size:${Math.min(w,h)}px"><ha-icon icon="${src}"></ha-icon></div></foreignObject>`;
+      } else if(tint) {
+        const part=icon.querySelector(id==="battery"?"rect": "path");
+        part.style[id==="grid"?"stroke":"fill"]=tint;
+      }
+      if(hex(s.line_color)) root.querySelectorAll('[data-line="'+id+'"] path').forEach(p=>p.style.stroke=s.line_color);
+    }
+  }
+
+
   function flowPath(id, path, watts, color, animatedPath = path) {
     const track = '<path class="flow-track" stroke="' + color + '" d="' + path + '"/>';
     if (!Number.isFinite(watts) || watts <= 5) return track;
@@ -231,11 +385,11 @@
       statusOk ? t.gridOk : statusBad ? t.gridOffline : statusState ? stringValue(hass, sensorId(c, "grid_status")) : t.statusUnknown;
     // Keep icon centers fixed while rerouting each connection to its scaled
     // edge. SVG paths and icons therefore remain connected at every setting.
-    const icons = scalePercent(c.icon_scale) / 100;
-    const solarScale = decimal(1.05 * icons);
-    const gridScale = decimal(1.15 * icons);
-    const batteryScale = decimal(1.05 * icons);
-    const houseScale = decimal(1.1 * icons);
+    const icons = key => scalePercent(styleOf(c,"power",key).icon_scale ?? c.icon_scale) / 100;
+    const solarScale = decimal(1.05 * icons("solarPower"));
+    const gridScale = decimal(1.15 * icons("gridPower"));
+    const batteryScale = decimal(1.05 * icons("batteryOutput"));
+    const houseScale = decimal(1.1 * icons("housePower"));
     const gridStart = decimal(45 + 22 * gridScale + 6);
     const batteryLeft = decimal(455 - 46 * batteryScale);
     const batteryTop = decimal(200 - 45 * batteryScale);
@@ -261,58 +415,58 @@
       '</defs>',
       '<rect class="panel-bg" x="5" y="7" width="177" height="94" rx="11"/>',
       '<circle cx="18" cy="25" r="4" fill="', activeStatusColor, '"/>',
-      '<text data-fit-width="143" data-label="status" x="29" y="30" class="status" fill="', activeStatusColor, '">', escapeHtml(gridStatus), '</text>',
-      '<text data-fit-width="158" x="15" y="56" class="muted">', escapeHtml(t.price), '</text>',
-      '<text data-fit-width="158" x="15" y="83" class="value">', price === null ? "–" : nf(price, lang, 2), ' <tspan font-size="11" font-weight="400">DKK/kWh</tspan></text>',
+      '<text data-fit-width="143" data-label="status" x="29" y="30" class="status" fill="', activeStatusColor, '" data-reading="gridStatus">', escapeHtml(gridStatus), '</text>',
+      '<text data-fit-width="158" x="15" y="56" class="muted" data-caption="priceSensor">', escapeHtml(t.price), '</text>',
+      '<text data-fit-width="158" x="15" y="83" class="value" data-reading="priceSensor">', price === null ? "–" : nf(price, lang, 2), ' <tspan font-size="11" font-weight="400">DKK/kWh</tspan></text>',
       '<rect class="panel-bg" x="315" y="7" width="200" height="94" rx="11"/>',
-      '<text data-detail-label="30" x="325" y="30" class="muted">', escapeHtml(t.chargeSpeed), '</text>',
-      '<text data-detail-label="57" x="325" y="57" class="muted">', escapeHtml(t.reserve), '</text>',
-      '<text data-detail-label="84" x="325" y="84" class="muted">', escapeHtml(t.temperature), '</text>',
-      '<g text-anchor="end" class="detail-value"><text data-detail-value="30" x="506" y="30">', rate === null ? "–" : nf(rate, lang), ' <tspan font-size="10">W</tspan></text>',
-      '<text data-detail-value="57" x="506" y="57">', reserve === null ? "–" : nf(reserve, lang, 1), ' <tspan font-size="10">%</tspan></text>',
-      '<text data-detail-value="84" x="506" y="84">', temperature === null ? "–" : nf(temperature, lang, 1), ' <tspan font-size="10">°C</tspan></text></g>',
-      '<text x="260" y="25" text-anchor="middle" font-size="21" font-weight="650" fill="#c6a86a">', solarTxt, ' <tspan font-size="12">W</tspan></text>',
+      '<text data-detail-label="30" x="325" y="30" class="muted" data-caption="chargeRate">', escapeHtml(t.chargeSpeed), '</text>',
+      '<text data-detail-label="57" x="325" y="57" class="muted" data-caption="backupReserve">', escapeHtml(t.reserve), '</text>',
+      '<text data-detail-label="84" x="325" y="84" class="muted" data-caption="cellTemp">', escapeHtml(t.temperature), '</text>',
+      '<g text-anchor="end" class="detail-value"><text data-detail-value="30" x="506" y="30" data-reading="chargeRate">', rate === null ? "–" : nf(rate, lang), ' <tspan font-size="10">W</tspan></text>',
+      '<text data-detail-value="57" x="506" y="57" data-reading="backupReserve">', reserve === null ? "–" : nf(reserve, lang, 1), ' <tspan font-size="10">%</tspan></text>',
+      '<text data-detail-value="84" x="506" y="84" data-reading="cellTemp">', temperature === null ? "–" : nf(temperature, lang, 1), ' <tspan font-size="10">°C</tspan></text></g>',
+      '<text x="260" y="25" text-anchor="middle" font-size="21" font-weight="650" fill="#c6a86a" data-reading="solarPower">', solarTxt, ' <tspan font-size="12">W</tspan></text>',
       '<g data-icon="solar" transform="translate(260 71) scale(' + solarScale + ') translate(-37 -11)" filter="url(#epShadow)">',
       '<path d="M5 0 44-12 69 9 25 24Z" fill="url(#epPanel)" stroke="#8999a8"/>',
       '<path d="M19-4 44 18M31-8 57 13M13 8 57-5M21 18 65 5" stroke="#91a5b8" stroke-width=".8" fill="none"/>',
       '<path d="M25 24v11m27-19v11" stroke="#8c959f" stroke-width="3"/></g>',
-      '<text x="260" y="117" text-anchor="middle" class="muted">', escapeHtml(t.solar.toUpperCase()), '</text>',
-      '<g>', flowPath("solar", lineSolar, solar, "#dbb56a"), '</g>',
-      '<g>', flowPath("grid", lineGrid, Math.abs(grid), "#69bfff", grid > 0 ? reverseGrid : lineGrid), '</g>',
-      '<g>', flowPath("home", lineHome, house, "#8ae6af"), '</g>',
+      '<text x="260" y="117" text-anchor="middle" class="muted" data-caption="solarPower">', escapeHtml(t.solar.toUpperCase()), '</text>',
+      '<g data-line="solar">', flowPath("solar", lineSolar, solar, "#dbb56a"), '</g>',
+      '<g data-line="grid">', flowPath("grid", lineGrid, Math.abs(grid), "#69bfff", grid > 0 ? reverseGrid : lineGrid), '</g>',
+      '<g data-line="house">', flowPath("home", lineHome, house, "#8ae6af"), '</g>',
       '<g data-icon="grid" transform="translate(45 181) scale(' + gridScale + ') translate(-15 -26)" filter="url(#epShadow)" stroke="#a2c2d7" stroke-width="2.7" fill="none" stroke-linejoin="round">',
       '<path d="M15 0 0 52M15 0l15 52M-3 15h36M-7 29h44M5 29l20 16M25 29 5 45M2 45h26"/></g>',
-      '<text data-label="grid-value" x="8" y="253" font-size="25" fill="var(--ep-grid)" font-weight="650">', gridTxt,
+      '<text data-label="grid-value" x="8" y="253" font-size="25" fill="var(--ep-grid)" font-weight="650" data-reading="gridPower">', gridTxt,
       ' <tspan font-size="13">W</tspan></text>',
-      '<text x="10" y="273" class="muted">', escapeHtml(grid === null || grid === 0 ? t.grid.toUpperCase() : grid < 0 ? t.netImport : t.netExport), '</text>',
+      '<text x="10" y="273" class="muted" data-caption="gridPower">', escapeHtml(grid === null || grid === 0 ? t.grid.toUpperCase() : grid < 0 ? t.netImport : t.netExport), '</text>',
       '<g data-icon="battery" class="device-art" transform="translate(455 200) scale(' + batteryScale + ') translate(-46 -45)" filter="url(#epShadow)">',
       '<path d="M0 10 16 0 92 0 76 10Z" fill="#89939d"/>',
       '<path d="M76 10 92 0V79L76 90Z" fill="#232d35"/>',
       '<rect y="10" width="76" height="80" rx="6" fill="url(#epMetal)" stroke="#68737d"/>',
       logo,
       '<rect x="7" y="23" width="62" height="38" rx="4" fill="#07181b" stroke="#6b857d"/>',
-      '<text x="38" y="44" text-anchor="middle" font-size="17" font-weight="650" fill="', pctColor, '">', escapeHtml(batteryNum), '</text>',
+      '<text x="38" y="44" text-anchor="middle" font-size="17" font-weight="650" fill="', pctColor, '" data-reading="batteryLevel">', escapeHtml(batteryNum), '</text>',
       '<rect x="13" y="50" width="48" height="5" rx="2" fill="#30473f"/>',
       '<rect x="14" y="51" width="', validSoc === null ? 0 : (46 * validSoc / 100).toFixed(2), '" height="3" rx="1" fill="', pctColor, '"/>',
       '<path d="M12 67H64M12 72H64M12 77H64" stroke="#111a20" stroke-width="2"/>',
       '<circle cx="38" cy="83" r="2" fill="#a0e9b5"/></g>',
-      '<text data-label="output-value" x="512" y="289" text-anchor="end" font-size="23" fill="var(--ep-battery)" font-weight="650">',
+      '<text data-label="output-value" x="512" y="289" text-anchor="end" font-size="23" fill="var(--ep-battery)" font-weight="650" data-reading="batteryOutput">',
       outputTxt, ' <tspan font-size="12">W</tspan></text>',
-      '<text data-label="output-label" x="512" y="310" text-anchor="end" class="muted">', escapeHtml(t.output), '</text>',
+      '<text data-label="output-label" x="512" y="310" text-anchor="end" class="muted" data-caption="batteryOutput">', escapeHtml(t.output), '</text>',
       '<g data-icon="house" transform="translate(260 308) scale(' + houseScale + ') translate(0 -3)" filter="url(#epShadow)">',
       '<path d="M-25 0 0-23 25 0H19V29H-19V0Z" fill="url(#epHouse)" stroke="#9abda7"/>',
       '<path d="M-5 12H5V29H-5Z" fill="#243930"/>',
       '<rect x="-15" y="5" width="7" height="8" rx="1" fill="#d0edc8"/><rect x="8" y="5" width="7" height="8" rx="1" fill="#d0edc8"/>',
       '</g>',
-      '<text data-label="home-value" x="260" y="373" text-anchor="middle" class="value home-value">', houseTxt,
+      '<text data-label="home-value" x="260" y="373" text-anchor="middle" class="value home-value" data-reading="housePower">', houseTxt,
       ' <tspan font-size="12">W</tspan></text>',
-      '<text data-fit-width="168" data-label="home-label" x="260" y="396" text-anchor="middle" class="muted">', escapeHtml(t.home), '</text>',
+      '<text data-fit-width="168" data-label="home-label" x="260" y="396" text-anchor="middle" class="muted" data-caption="housePower">', escapeHtml(t.home), '</text>',
       '<g data-timer="charge" transform="translate(66 354)"><rect width="104" height="59" rx="9" fill="#13211d" stroke="#3b5f4b"/>',
-      '<text data-fit-width="92" x="52" y="20" text-anchor="middle" font-size="11" fill="#91d3aa">', escapeHtml(t.chargeTime), '</text>',
-      '<text data-fit-width="92" x="52" y="44" text-anchor="middle" font-size="15" font-weight="600" fill="#91d3aa">', escapeHtml(chargeTime), '</text></g>',
+      '<text data-fit-width="92" x="52" y="20" text-anchor="middle" font-size="11" fill="#91d3aa" data-caption="chargeTimer">', escapeHtml(t.chargeTime), '</text>',
+      '<text data-fit-width="92" x="52" y="44" text-anchor="middle" font-size="15" font-weight="600" fill="#91d3aa" data-reading="chargeTimer">', escapeHtml(chargeTime), '</text></g>',
       '<g data-timer="discharge" transform="translate(350 354)"><rect width="104" height="59" rx="9" fill="#261b20" stroke="#6a424d"/>',
-      '<text data-fit-width="92" x="52" y="20" text-anchor="middle" font-size="11" fill="#e7a4aa">', escapeHtml(t.dischargeTime), '</text>',
-      '<text data-fit-width="92" x="52" y="44" text-anchor="middle" font-size="15" font-weight="600" fill="#e7a4aa">', escapeHtml(dischargeTime), '</text></g>',
+      '<text data-fit-width="92" x="52" y="20" text-anchor="middle" font-size="11" fill="#e7a4aa" data-caption="dischargeTimer">', escapeHtml(t.dischargeTime), '</text>',
+      '<text data-fit-width="92" x="52" y="44" text-anchor="middle" font-size="15" font-weight="600" fill="#e7a4aa" data-reading="dischargeTimer">', escapeHtml(dischargeTime), '</text></g>',
       // Invisible hit areas cover each icon, its value and label or the whole
       // relevant row. Every configured entity has exactly one independent target.
       sensorHit("grid_status", sensorId(c, "grid_status"), t.gridStatus, 5, 7, 177, 36),
@@ -337,13 +491,14 @@
       {id: "solar", label: t.solarProduction, cells: [["solar_today", t.today], ["solar_30d", t.last30]]},
       {id: "grid", label: t.gridConsumption, cells: [["grid_today", t.today], ["grid_30d", t.last30]]}
     ];
+    const statKeys = Object.fromEntries(FIELDS.filter(f=>f[2]==="stats").map(([path,key])=>[path.slice(11),key]));
     const panels = all.map(group => {
       const cells = group.cells.filter(([key]) => Boolean(c.statistics?.[key]));
       if (!cells.length) return "";
       return '<section class="stat-group"><div class="stat-head ' + group.id + '">' + escapeHtml(group.label) + '</div>' +
         '<div class="stat-cells">' + cells.map(([key, title]) =>
-          '<div class="stat-cell"' + sensorAttrs(key, c.statistics[key], group.label + " — " + title) + '><div class="stat-label">' + escapeHtml(title) + '</div>' +
-          '<div class="stat-value ' + group.id + '">' +
+          '<div class="stat-cell"' + sensorAttrs(key, c.statistics[key], group.label + " — " + title) + '><div class="stat-label" data-caption="' + statKeys[key] + '">' + escapeHtml(title) + '</div>' +
+          '<div class="stat-value ' + group.id + '" data-reading="' + statKeys[key] + '">' +
           energyText(numberOf(hass, c.statistics[key]), lang) +
           ' <small>kWh</small></div></div>'
         ).join("") + '</div></section>';
@@ -415,7 +570,7 @@
         if (!entity && path.startsWith("sensors.")) entity = sensorId(c, path.slice(8));
         return [entity, entity ? this._hass?.states?.[entity]?.state : null];
       });
-      const snapshot = JSON.stringify([c, relevant]);
+      const snapshot = JSON.stringify(relevant);
       if (snapshot === this._lastSnapshot) return;
       const live = this._lastSnapshot && this.shadowRoot.querySelector?.(".stage");
       this._lastSnapshot = snapshot;
@@ -424,6 +579,7 @@
         // Each flow keeps its slot even when its paths are switched off.
         const template = document.createElement("template");
         template.innerHTML = svgView(c, this._hass, lang) + statsPanel(c, this._hass, lang);
+        decorate(template.content,c,this._hass);
         const next = template.content.firstElementChild;
         const values = template.content.querySelectorAll(".stat-value");
         const current = this.shadowRoot.querySelectorAll(".stat-value");
@@ -441,11 +597,12 @@
       }
       const theme = c.theme === "light" ? "light" : "dark";
       const move = c.animate_flows === false ? "no-motion" : "";
-      const html = '<style>' + CARD_CSS + '</style>' +
+      const html = '<style>' + CARD_CSS + appearance(c) + '</style>' +
         '<ha-card class="' + theme + " " + move + '" style="--ep-width:' + width + ';--ep-height:' + height + 'px;--ep-text-scale:' + scalePercent(c.text_scale) / 100 + '">' +
         '<div class="stage-wrap">' + svgView(c, this._hass, lang) + '</div>' + statsPanel(c, this._hass, lang) + '</ha-card>';
       const focused = this.shadowRoot.activeElement?.getAttribute("data-sensor");
       this.shadowRoot.innerHTML = html;
+      decorate(this.shadowRoot,c,this._hass);
       this._fitText();
       if (focused) {
         const match = Array.from(this.shadowRoot.querySelectorAll("[data-sensor]")).find(node => node.getAttribute("data-sensor") === focused);
@@ -479,98 +636,291 @@
     }
   }
 
-  const EDITOR_CSS = [
-    ":host{display:block;color:var(--primary-text-color);font-family:var(--paper-font-body1_-_font-family,system-ui)}",
-    ".section{font-size:13px;font-weight:650;margin:17px 0 7px;border-bottom:1px solid var(--divider-color,#aaa5);padding-bottom:5px}",
-    ".row{display:flex;align-items:center;gap:10px;margin:10px 0}",
-    ".row>*{flex:1;min-width:0}.row>label{flex:0 0 48%;font-size:12px}",
-    "input,select{box-sizing:border-box;border:1px solid var(--divider-color,#8a929b);background:var(--card-background-color,#fff);color:var(--primary-text-color,#222);border-radius:7px;padding:8px;width:100%;}",
-    "ha-entity-picker{display:block;width:100%}.note{font-size:12px;opacity:.7;line-height:1.4;margin-top:12px}"
-  ].join("");
+  const EDITOR_CSS = `
+    :host{display:block;width:100%;min-width:0;container:editor / inline-size}
+    *{box-sizing:border-box;min-width:0}
+    [hidden]{display:none!important}
+    section{
+      color-scheme:light dark;
+      --fg:light-dark(#192e40,#eaf0f6);--sub:light-dark(#50677b,#a4b4c6);
+      --bg:light-dark(#f3f6fc,#19232e);--field:light-dark(#fff,#101923);
+      --edge:light-dark(#c2cedb,#364555);--link:light-dark(#006a58,#7cdec5);
+      --chosen:color-mix(in srgb,var(--link) 14%,var(--field));--danger:light-dark(#ad3137,#ffaaaa);
+      font:500 13px/1.35 system-ui,-apple-system,sans-serif;
+      color:var(--fg);background:var(--bg);border:1px solid var(--edge);
+      border-radius:16px;padding:16px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;
+      --surface:color-mix(in srgb,var(--field) 58%,var(--bg));--hair:color-mix(in srgb,var(--edge) 62%,transparent);
+      overflow-wrap:anywhere
+    }
+    section[data-theme=dark]{color-scheme:dark}
+    section[data-theme=light]{color-scheme:light}
+    h3{margin:5px 0 0;padding-top:12px;border-top:1px solid var(--edge);font-size:13px;font-weight:650}
+    label,small{font-size:12px;color:var(--sub)}
+    label{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;align-content:end}
+    select,input,button,textarea{
+      display:block;max-width:100%;margin:0;font:500 13px/1.3 system-ui,-apple-system,sans-serif;
+      padding:7px 8px;min-height:36px;border:1px solid var(--edge);border-radius:8px;
+      background:var(--field);color:var(--fg);accent-color:var(--link)
+    }
+    select,input,textarea{width:100%}
+    input::placeholder,textarea::placeholder{color:var(--sub);opacity:.85}
+    textarea{font:12px/1.4 ui-monospace,monospace;resize:vertical}
+    button,select,input[type=color],input[type=range],input[type=checkbox]{cursor:pointer}
+    button{font-weight:550;touch-action:manipulation}
+    button:disabled{opacity:.52;cursor:default}
+    button:not(:disabled):hover,button[aria-pressed=true],.tabs button[aria-pressed=true]{color:var(--link);background:var(--chosen)}
+    :focus-visible{outline:2px solid var(--link);outline-offset:1px}
+    ha-icon{--mdc-icon-size:18px;display:inline-flex;flex:none;width:18px;height:18px;pointer-events:none}
+    .kicker{font-size:12px;font-weight:650;line-height:1.5;color:var(--sub);padding-inline-start:2px}
+    .groupblock{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+    .titlebar button,.subtop,.leaf,.folder button,.back,.stitle{display:flex;align-items:center;justify-content:center;gap:7px}
+    .back,.subtop{color:var(--link)}
+    .subtop,.back{justify-content:flex-start}
+    .back{background:none;border:none;padding:0 6px;min-height:30px;font-weight:600;justify-self:start;margin-left:-3px}
+    .subtop{padding:11px 12px;text-align:left;background:var(--surface)}
+    .subtop span,.goto span:nth-child(2),.leaf span{flex:1}
+    .subtop ha-icon:last-child,.goto>ha-icon:last-child,.leaf>ha-icon:last-child{color:var(--sub);width:16px;height:16px}
+    .list,.tree{border:1px solid var(--hair);border-radius:12px;overflow:hidden;background:var(--surface)}
+    .list>*+*,.node+.node{border-top:1px solid var(--hair)}
+    .goto{display:flex;align-items:center;gap:11px;min-height:45px;padding:9px 13px;color:var(--fg);font-size:13.5px;font-weight:540;user-select:none;transition:background .13s}
+    .goto{width:100%;background:transparent;text-align:left;border-radius:0;border-left:none;border-right:none;border-bottom:0}
+    .goto:first-child{border-top:0}
+    .area{display:grid;grid-template-columns:minmax(0,1fr);gap:11px}
+    .area h3:first-child{margin:0;border-top:0;padding:0}
+    .titlebar,.folder,.identity{display:flex;align-items:center;gap:8px}
+    .titlebar,.folder{justify-content:space-between}
+    .folder{padding:4px 8px 4px 4px;gap:2px}
+    .folder button{background:transparent;border:none;min-height:39px}
+    .folder button:first-child{flex:1;justify-content:flex-start;text-align:left;gap:9px;font-weight:600}
+    .folder button:first-child ha-icon{color:var(--sub)}
+    .folder button:first-child ha-icon:nth-child(2){color:var(--link);width:20px;height:20px}
+    .folder button:last-child{font-size:12px;color:var(--sub);min-height:32px}
+    .opened .folder{background:var(--chosen)}
+    .opened .folder button{color:var(--link)}
+    .leaves{margin:6px 10px 6px 21px;position:relative;padding-left:17px}
+    .leaves:before{content:'';position:absolute;left:0;top:0;bottom:19px;width:1px;background:var(--edge)}
+    .leaf{position:relative;background:transparent;border:0;text-align:left;gap:10px;padding:7px 8px;min-height:38px;width:100%}
+    .leaf:before{content:'';position:absolute;left:-17px;top:50%;width:14px;height:1px;background:var(--edge)}
+    .goto>ha-icon:first-child,.leaf:not(.add)>ha-icon:first-child,.identity>ha-icon,.stitle ha-icon{color:var(--link)}
+    .stitle{justify-content:flex-start;font-size:16px;gap:9px;letter-spacing:-.3px}
+    .stitle ha-icon{height:20px;width:20px}
+    .identity{gap:11px;padding:3px 1px}
+    .identity>ha-icon{--mdc-icon-size:24px;background:var(--chosen);padding:10px;width:44px;height:44px;border-radius:12px}
+    .identity small{font-size:11px;font-weight:550;display:block;margin-bottom:1px}
+    .identity strong{font-size:17px;letter-spacing:-.45px;font-weight:640}
+
+    .scale{display:grid;grid-template-columns:1fr 72px 34px;gap:6px;align-items:center}
+    .scale span{grid-column:1/-1;color:var(--sub);font-size:12px}
+    .two,.tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;align-items:end}
+    .check{display:flex;align-items:center;gap:8px}.check input{width:20px;min-height:20px}
+    .restore{color:var(--link);font-size:17px}
+    .rule{padding:10px;border:1px solid var(--edge);border-radius:10px;display:grid;gap:6px}
+    ha-entity-picker{display:block;width:100%}
+    @container editor (max-width:320px){.two,.tools{grid-template-columns:1fr}.folder button:last-child span{display:none}}
+  `;
 
   class EcoPulseCardEditor extends HTMLElement {
-    constructor() {super(); this._config = EcoPulseCard.getStubConfig(); this._hass = null;}
-    setConfig(c) {this._config = JSON.parse(JSON.stringify(c || EcoPulseCard.getStubConfig()));this.render();}
-    set hass(h) {this._hass = h; if (!this.querySelectorAll("ha-entity-picker").length) this.render(); else this.querySelectorAll("ha-entity-picker").forEach(p => {p.hass=h;});}
-    get hass() {return this._hass;}
-    connectedCallback(){this.render();}
-    _change(path, value) {
-      const next = JSON.parse(JSON.stringify(this._config));
-      if (path === "language" || path === "theme" || path === "width" || path === "height" ||
-          path === "show_logo" || path === "animate_flows") next[path] = value;
-      else putPath(next, path, value);
-      this._config = next;
-      this.dispatchEvent(new CustomEvent("config-changed", {detail:{config:next},bubbles:true,composed:true}));
-      if (path === "language" || path === "width") this.render();
+    constructor(){
+      super();
+      this.attachShadow({mode:"open"});
+      this.scope="";
+      this.panel="";
+      this.open="";
+      this._config=EcoPulseCard.getStubConfig();
     }
-    render() {
-      if (!this.isConnected) return;
-      const c=this._config, t=TRANSLATIONS[languageOf(c)];
-      const section = (name) => '<div class="section">' + escapeHtml(name) + '</div>';
-      const textInput = (path, label, value, type = "text") =>
-        '<div class="row"><label for="' + path + '">' + escapeHtml(label) +
-        '</label><input id="' + path + '" data-input="' + path + '" type="' + type +
-        '" value="' + escapeHtml(value) + '"></div>';
-      const scaleInput = (path, label) =>
-        '<div class="row"><label for="' + path + '">' + escapeHtml(label) +
-        '</label><input id="' + path + '" data-input="' + path +
-        '" type="number" min="75" max="125" step="5" value="' + scalePercent(c[path]) + '"></div>';
-      const choices = '<div class="row"><label>' + t.lang +
-        '</label><select data-input="language"><option value="da"' +
-        (languageOf(c) === "da" ? " selected" : "") + '>Dansk</option><option value="en"' +
-        (languageOf(c) === "en" ? " selected" : "") + '>English</option></select></div>' +
-        '<div class="row"><label>' + t.theme +
-        '</label><select data-input="theme"><option value="dark"' +
-        (c.theme !== "light" ? " selected" : "") + '>' + t.themeDark + '</option><option value="light"' +
-        (c.theme === "light" ? " selected" : "") + '>' + t.themeLight + '</option></select></div>';
-      const toggle = (path, label, fallback) =>
-        '<div class="row"><label>' + escapeHtml(label) + '</label><input data-checkbox="' +
-        path + '" type="checkbox"' + ((getPath(c,path) ?? fallback) ? " checked" : "") + '></div>';
-      let markup = '<style>' + EDITOR_CSS + '</style>' + section(t.panelSettings) + choices +
-        '<div class="row"><label for="width-mode">' + t.widthMode + '</label><select id="width-mode" data-input="width_mode">' +
-        '<option value="auto"' + (c.width == null || c.width === "auto" ? " selected" : "") + '>' + t.autoWidth + '</option>' +
-        '<option value="manual"' + (c.width != null && c.width !== "auto" ? " selected" : "") + '>' + t.manualWidth + '</option></select></div>' +
-        (c.width == null || c.width === "auto" ? "" : textInput("width", t.width, c.width, "number")) +
-        textInput("height", t.height, c.height ?? 460, "number") +
-        scaleInput("text_scale", t.textScale) + scaleInput("icon_scale", t.iconScale) +
-        toggle("show_logo", t.showLogo, true) + toggle("animate_flows", t.showFlows, true);
-      for (const [group, title] of [["power",t.powerEntities],["extra",t.accessorySensors],["stats",t.energyStats]]) {
-        markup += section(title);
-        if (group === "power") markup += toggle("entities.grid.invert_state_values", t.invertGrid, true);
-        for (const [path, key, grp] of FIELDS) if (grp === group) {
-          markup += '<div class="row"><label>' + escapeHtml(t[key]) +
-            '</label><ha-entity-picker data-entity="' + path + '"></ha-entity-picker></div>';
+    connectedCallback(){this.render();}
+    set hass(h){
+      this._hass=h;
+      this.shadowRoot.querySelectorAll?.("ha-entity-picker").forEach(el=>el.hass=h);
+    }
+    get hass(){return this._hass;}
+    setConfig(c){
+      if(this.ready && JSON.stringify(c)===JSON.stringify(this._config)) return;
+      this._config=JSON.parse(JSON.stringify(c||EcoPulseCard.getStubConfig()));
+      this.render();
+    }
+    _change(path,value,refresh=true){
+      const next=JSON.parse(JSON.stringify(this._config));
+      if(path==="entities.battery.0.entity" && next.entities?.battery && !Array.isArray(next.entities.battery))
+        path="entities.battery.entity";
+      putPath(next,path,value);
+      this._config=JSON.parse(JSON.stringify(next));
+      this.dispatchEvent(new CustomEvent("config-changed",{detail:{config:this._config},bubbles:true,composed:true}));
+      if(refresh) this.render();
+    }
+    render(){
+      if(!this.isConnected) return;
+      const root=this.shadowRoot,c=this._config,lang=languageOf(c),t=TRANSLATIONS[lang];
+      const tr=(da,en)=>lang==="da"?da:en, esc=escapeHtml;
+      const icon=name=>`<ha-icon icon="mdi:${name}" aria-hidden="true"></ha-icon>`;
+      const button=(cmd,label,cls="",attrs="")=>`<button type="button" class="${cls}" data-cmd="${cmd}" ${attrs}>${label}</button>`;
+      const link=(cmd,label,symbol,cls="goto")=>button(cmd,icon(symbol)+"<span>"+esc(label)+"</span>"+icon("chevron-right"),cls);
+      const scope=this.scope,all=scope==="all",field=FIELDS.find(f=>f[1]===scope),group=field?.[2]||scope;
+      const title=all?tr("Hele kortet","Whole card"):t[field?.[1]||groups[group]];
+      const home=tr("Grupper og sensorer","Groups and sensors");
+      const labels={
+        card:["card-outline",tr("Kortets indstillinger","Card settings")],
+        surface:["invert-colors",tr("Kortets baggrund","Card background")],
+        entity:["form-textbox",tr("Navn og entitet","Name and entity")],
+        icon:["image-outline",tr("Ikon og billede","Icon and image")],
+        background:["format-color-fill",tr("Panelbaggrund og opacitet","Panel background and opacity")],
+        sizes:["format-size",tr("Tekst- og ikonstørrelse","Text and icon sizes")],
+        colors:["palette-outline",tr("Faste farver","Base colours")],
+        rules:["palette-swatch-outline",tr("Tilstande og grænseværdier","States and thresholds")],
+        flow:["transmission-tower",tr("Strømforbindelser","Power paths")],
+        space:["border-outside",tr("Form, afstand og marginer","Shape, spacing and margins")],
+        copy:["content-copy",all?tr("Nulstil fælles stil","Reset global style"):tr("Kopiér eller nulstil stil","Copy or reset style")]
+      };
+      const list=keys=>keys.length?'<div class="list">'+keys.map(k=>link("panel:"+k,labels[k][1],labels[k][0])).join("")+'</div>':"";
+      const back=name=>button("back",icon("arrow-left")+"<span>"+esc(name)+"</span>","back");
+      const tree=()=>link("scope:all",tr("Kort og fælles indstillinger","Card and defaults"),"card-outline","subtop")+
+        `<div class="kicker">${home}</div><div class="tree">`+Object.entries(groups).map(([id,k])=>{
+          const open=this.open===id;
+          const items=FIELDS.filter(f=>f[2]===id).map(([,key])=>link("scope:"+key,c.styles?.[key]?.name||t[key],"gauge","leaf")).join("");
+          return `<div class="node ${open?"opened":""}"><div class="folder">`+
+            button("fold:"+id,icon(open?"chevron-down":"chevron-right")+icon(open?"folder-open-outline":"folder-outline")+"<span>"+t[k]+"</span>","",`aria-expanded="${open}"`)+
+            button("scope:"+id,icon("tune-variant")+"<span>"+tr("Redigér","Edit")+"</span>","",`aria-label="${tr("Redigér","Edit")} ${t[k]}"`)+
+            "</div>"+(open?'<div class="leaves">'+items+'</div>':"")+"</div>";
+        }).join("")+"</div>";
+      const hasIcon=all || scope==="power" || !!device[scope];
+      const menu=()=>back(home)+`<div class="identity">${icon(all?"card-outline":field?"gauge":"layers-outline")}<div><small>${all?"EcoPulse":field?t[groups[group]]:tr("Gruppe","Group")}</small><strong>${title}</strong></div></div>`+
+        list(all?["card","surface"]:field?["entity",...(hasIcon?["icon"]:[])]:[])+
+        `<div class="groupblock"><div class="kicker">${tr("Udseende","Appearance")}</div>`+
+        list([...(all?["background"]:[]),"sizes","colors","rules",...(all?["flow"]:[]),"space","copy"])+"</div>";
+      const prefix="styles."+scope+".",effective=styleOf(c,group,scope);
+      const val=p=>p.startsWith(prefix)?effective[p.slice(prefix.length)]:getPath(c,p);
+      const reset=p=>button("reset:"+p,"↺","restore",`aria-label="${tr("Nulstil","Reset")} ${p}" ${getPath(c,p)==null?"disabled":""}`);
+      const num=(p,label,d,min=0,max=64,step=1)=>{
+        const n=bounded(val(p),d,min,max);
+        return `<div class="scale"><span>${label}</span><input aria-label="${label}" type="range" min="${min}" max="${max}" step="${step}" value="${n}" data-range="${p}"><input aria-label="${label}" data-input="${p}" type="number" min="${min}" max="${max}" step="${step}" value="${n}">${reset(p)}</div>`;
+      };
+      const color=(p,label,d)=>`<div class="scale"><span>${label}</span><input aria-label="${label}" data-input="${p}" type="color" value="${hex(val(p))||d}"><input aria-label="Hex" data-hex="${p}" value="${hex(val(p))||d}" maxlength="7">${reset(p)}</div>`;
+      const toggle=(p,label,d=true)=>`<label class="check"><input type="checkbox" data-checkbox="${p}" ${(getPath(c,p)??d)?"checked":""}>${label}</label>`;
+      const select=(p,label,v,options)=>`<label>${label}<select data-input="${p}">${Object.entries(options).map(([k,l])=>`<option value="${k}" ${v===k?"selected":""}>${l}</option>`).join("")}</select></label>`;
+      const size=(p,label,d)=>`<label>${label}<input data-input="${p}" type="number" value="${esc(c[p]??d)}" min="1"></label>`;
+      const text=(p,label,placeholder)=>`<label>${label}<input data-input="${p}" value="${esc(getPath(c,p))}" placeholder="${esc(placeholder)}"></label>`;
+      const auto=c.width==null||c.width==="auto",a="appearance.",opacity=tr("Opacitet (%)","Opacity (%)");
+      const margins=p=>"<h3>"+tr("Ydre marginer i px","Outer margins in px")+"</h3>"+["top","right","bottom","left"].map((k,i)=>num(p+"margin_"+k,tr(["Top","Højre","Bund","Venstre"],["Top","Right","Bottom","Left"])[i],0)).join("");
+      const rules=Array.isArray(effective.rules)?effective.rules:[];
+      const content=()=>{
+        switch(this.panel){
+          case "card":return select("language",t.lang,lang,{da:"Dansk",en:"English"})+
+            select("theme",t.theme,c.theme||"dark",{dark:t.themeDark,light:t.themeLight})+
+            select("width_mode",t.widthMode,auto?"auto":"manual",{auto:t.autoWidth,manual:t.manualWidth})+
+            (auto?"":size("width",t.width,760))+size("height",t.height,460)+toggle("show_logo",t.showLogo)+toggle("animate_flows",t.showFlows)+
+            toggle("entities.grid.invert_state_values",t.invertGrid)+`<small>${t.note}</small>`;
+          case "entity":return (scope==="gridStatus"||scope==="batteryLevel"?"":text(prefix+"name",tr("Navn","Name"),title))+
+            `<ha-entity-picker data-entity="${field[0]}"></ha-entity-picker>`+
+            (scope==="solarPower"?toggle("entities.pv.invert_state_values",tr("Vend solcellernes fortegn","Invert solar sign"),false):"");
+          case "surface":return color(a+"background",tr("Baggrund","Background"),"#2c3037")+num(a+"opacity",opacity,100,0,100)+
+            color(a+"border",tr("Kant","Border"),"#414a53")+num(a+"border_width",tr("Kantbredde","Border width"),1,0,12)+toggle(a+"shadow",tr("Skygge","Shadow"));
+          case "background":return color(a+"panel_color",tr("Paneler","Panels"),"#11161b")+num(a+"panel_opacity",opacity,100,0,100)+color(a+"panel_border",tr("Kant","Border"),"#414a53")+
+            [["price",t.price,"#11161b"],["details",t.accessorySensors,"#11161b"],["charge",t.chargeTime,"#13211d"],["discharge",t.dischargeTime,"#261b20"]].map(([key,title,d])=>
+              "<h3>"+title+"</h3>"+color(a+key+"_color",tr("Baggrund","Background"),hex(c.appearance?.panel_color)||d)+num(a+key+"_opacity",opacity,c.appearance?.panel_opacity??100,0,100)).join("");
+          case "sizes":return (scope==="stats"?num(a+"heading_size",tr("Overskrift (px)","Heading (px)"),10,6,36):"")+(all?num("text_scale",t.textScale,100,75,125,5):"")+
+            num(prefix+"value_size",tr("Værdi (px)","Value (px)"),17,6,36)+
+            num(prefix+"label_size",tr("Sekundær tekst (px)","Secondary text (px)"),12,6,36)+
+            (hasIcon?num(all?"icon_scale":prefix+"icon_scale",t.iconScale,scalePercent(c.icon_scale),75,125,5):"")+
+            `<small>${tr("↺ gendanner automatisk størrelse eller den nedarvede værdi.","↺ restores automatic sizing or the inherited value.")}</small>`;
+          case "colors":return (scope==="stats"?color(a+"solar_heading",t.solarProduction,"#d8b06d")+color(a+"grid_heading",t.gridConsumption,"#79c7ff"):"")+color(prefix+"value_color",tr("Værdi","Value"),"#e9eef4")+color(prefix+"label_color",tr("Sekundær tekst","Secondary text"),"#9ca6b2")+
+            num(prefix+"text_opacity",tr("Tekst · ","Text · ")+opacity,100,0,100)+
+            (hasIcon?color(prefix+"icon_color",tr("Ikon","Icon"),"#a2c2d7")+num(prefix+"icon_opacity",tr("Ikon · ","Icon · ")+opacity,100,0,100):"")+
+            (hasIcon&&scope!=="batteryOutput"?color(prefix+"line_color",tr("Forbindelse","Connection"),"#69bfff"):"");
+          case "icon":return '<label>'+tr("Vælg billede","Choose image")+'<input type="file" accept="'+epIconAccept+'"></label><small>'+epIconHelp(tr)+'</small><small role="alert"></small>'+
+            (embeddedIcon(val(prefix+"icon"))?tr("Eget billede valgt","Custom image selected"):text(prefix+"icon",tr("Ikon eller lokal billedsti","Icon or local image path"),"mdi:solar-power"))+
+            `<small>mdi:… · /local/… (PNG, JPG, GIF, SVG, WebP)</small>`+
+            (scope==="batteryOutput"?`<small>${tr("Et eget ikon erstatter også batteriets display.","A custom icon also replaces the battery display.")}</small>`:"")+reset(prefix+"icon");
+          case "flow":return num(a+"track_opacity",tr("Grundlinje · ","Track · ")+opacity,22,0,100)+num(a+"flow_opacity",tr("Aktivitet · ","Activity · ")+opacity,100,0,100)+
+            num(a+"track_width",tr("Grundlinjens bredde","Track width"),6,1,12)+num(a+"flow_width",tr("Stregbredde","Dash width"),3,1,8)+num(a+"speed",tr("Varighed (ms)","Duration (ms)"),1650,300,6000,50);
+          case "space":return all?num(a+"radius",tr("Hjørneradius","Corner radius"),18)+num(a+"min_height",tr("Min. højde","Min height"),0,0,1200)+
+            num(a+"padding_x",tr("Indvendigt · vandret","Horizontal padding"),9)+num(a+"padding_y",tr("Indvendigt · lodret","Vertical padding"),10)+
+            num(a+"gap",tr("Afstand til statistik","Statistics gap"),10)+num(a+"stat_gap",tr("Mellemrum i statistik","Statistics spacing"),6)+
+            num(a+"panel_padding",tr("Indvendig afstand i statistik","Statistics padding"),6)+num(a+"panel_radius",tr("Panelernes hjørner","Panel corners"),10)+margins(a):
+            group==="stats"?margins(prefix):num(prefix+"offset_x",tr("Tekst · vandret","Text · horizontal"),0,-40,40)+num(prefix+"offset_y",tr("Tekst · lodret","Text · vertical"),0,-40,40);
+          case "rules":return `<small>${tr("Første match på sensorens rå talværdi bestemmer farven. Tom grænse er ubegrænset.","First matching raw numeric reading sets the colour. Blank limits are open.")}</small>`+
+            rules.map((r,i)=>`<div class="rule"><div class="two">${["min","max"].map(k=>`<label>${k}<input type="number" step="any" data-rule="${i}" data-key="${k}" value="${esc(r[k])}"></label>`).join("")}</div><input aria-label="${tr("Farve","Colour")}" type="color" data-rule="${i}" data-key="color" value="${hex(r.color)||"#79c7ff"}">${button("remove:"+i,tr("Fjern","Remove"))}</div>`).join("")+button("add",tr("Tilføj regel","Add rule"))+reset(prefix+"rules");
+          case "copy":return (all?"":button("copy",tr("Kopiér stil","Copy style"))+button("paste",tr("Indsæt stil","Paste style"),"",this.clip?"":"disabled"))+
+            button("clear",all?tr("Nulstil fælles stil","Reset global style"):tr("Nulstil stil","Reset style"));
         }
-      }
-      markup += '<p class="note">' + escapeHtml(t.note) + '</p>';
-      this.innerHTML = markup;
-      this.querySelectorAll("ha-entity-picker").forEach(p => {
-        const path = p.getAttribute("data-entity");
-        p.hass = this._hass;
-        p.value = getPath(c,path) ?? (path.startsWith("sensors.") ? sensorId(c,path.slice(8)) : "") ?? "";
-        p.addEventListener("value-changed", event => this._change(path,event.detail?.value || ""));
+      };
+
+
+      const page=!scope?tree():!this.panel?menu():back(title)+`<div class="stitle">${icon(labels[this.panel][0])}<strong>${labels[this.panel][1]}</strong></div><div class="area">${content()}</div>`;
+      root.innerHTML=`<style>${EDITOR_CSS}</style><section>${page}</section>`;
+      this.ready=true;
+      const each=(q,fn)=>root.querySelectorAll?.(q).forEach(fn);
+      each("[data-cmd]",el=>el.onclick=()=>{
+        const [cmd,arg]=el.dataset.cmd.split(":");
+        switch(cmd){
+          case "fold":this.open=this.open===arg?"":arg;break;
+          case "scope":this.scope=arg;break;
+          case "panel":this.panel=arg;break;
+          case "back":if(this.panel)this.panel="";else this.scope="";break;
+          case "reset":return this._change(arg,undefined);
+          case "add":return this._change(prefix+"rules",[...rules,{color:"#79c7ff"}]);
+          case "remove":return this._change(prefix+"rules",rules.filter((_,i)=>i!==Number(arg)));
+          case "copy":{
+            const {name,icon,...style}=effective;
+            this.clip=style;break;
+          }
+          case "paste":return this._change("styles."+scope,{...c.styles?.[scope],...this.clip});
+          case "clear":{
+            const {name}=c.styles?.[scope]||{};
+            if(scope==="stats" && c.appearance) {
+              for(const k of ["solar_heading","grid_heading","heading_size"]) delete c.appearance[k];
+            }
+            if(all) {
+              delete c.appearance;delete c.text_scale;delete c.icon_scale;
+            }
+            return this._change("styles."+scope,field?{name}:undefined);
+          }
+        }
+        this.render();
+        root.querySelector(".back, .subtop")?.focus({preventScroll:true});
       });
-      this.querySelectorAll("[data-input]").forEach(el => {
-        el.addEventListener("change", event => {
-          const path = event.currentTarget.getAttribute("data-input");
-          if (path === "width_mode") {
-            this._change("width", event.currentTarget.value === "auto" ? "auto" : 760);
-            return;
-          }
-          if (path === "text_scale" || path === "icon_scale") {
-            const value = scalePercent(event.currentTarget.value);
-            event.currentTarget.value = value;
-            this._change(path,value);
-            return;
-          }
-          const value = path === "width" || path === "height"
-            ? Math.round(Number(event.currentTarget.value)) : event.currentTarget.value;
-          this._change(path,value);
+      each('input[type=file]',el=>el.onchange=async()=>{
+        const file=el.files?.[0];
+        if(!file) return;
+        try {
+          const image=await readIcon(file,tr);
+          if(el.isConnected) this._change(prefix+"icon",image);
+        } catch(error) {
+          if(el.isConnected) root.querySelector('[role=alert]').textContent=error.message;
+        }
+      });
+      each("[data-rule]",el=>el.onchange=()=>{
+        const list=rules.map(r=>({...r}));
+        list[el.dataset.rule][el.dataset.key]=el.type==="color"?el.value:cleanNumber(el.value);
+        this._change(prefix+"rules",list);
+      });
+      each("[data-range],[data-hex]",el=>{
+        const target=root.querySelector('[data-input="'+(el.dataset.range||el.dataset.hex)+'"]');
+        el.oninput=()=>{if(el.type==="range"||hex(el.value))target.value=el.value;};
+        el.onchange=()=>{
+          if(el.type!=="range"&&!hex(el.value)){el.value=target.value;return;}
+          target.value=el.value;target.onchange();
+        };
+      });
+      each("[data-input]",el=>el.onchange=()=>{
+        const p=el.dataset.input;
+        if(p==="width_mode")return this._change("width",el.value==="auto"?"auto":760);
+        let value=el.value.trim();
+        if(el.type==="number"&&value!=="") value=Math.round(bounded(value,1,Number(el.min),Number(el.max||10000)));
+        if(p===prefix+"icon"&&value&&!localIcon(value)&&!mdiIcon(value)){
+          el.setCustomValidity(tr("Brug mdi: eller /local/","Use mdi: or /local/"));el.reportValidity();return;
+        }
+        this._change(p,value===""?undefined:value);
+      });
+      each("[data-checkbox]",el=>el.onchange=()=>this._change(el.dataset.checkbox,el.checked));
+      each("ha-entity-picker",el=>{
+        const path=el.dataset.entity;
+        if(this._hass) el.hass=this._hass;
+        el.value=entityFor(c,path)||"";
+        el.addEventListener("value-changed",e=>{
+          const id=e.detail?.value||"";
+          if(id!==(entityFor(this._config,path)||""))this._change(path,id,false);
         });
       });
-      this.querySelectorAll("[data-checkbox]").forEach(el =>
-        el.addEventListener("change",event =>
-          this._change(event.currentTarget.getAttribute("data-checkbox"),Boolean(event.currentTarget.checked))));
     }
   }
 

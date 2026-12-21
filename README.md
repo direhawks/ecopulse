@@ -17,6 +17,15 @@
 - Tap or keyboard-activate any configured sensor (including battery level, power, timers and each energy statistic) to open the native Home Assistant more-info dialog.
 - Dark/light appearance, reduced-motion support, optional flow animation.
 
+## Visual editor
+
+Open **Card and defaults** to edit the card surface, panel fills, margins, padding, corners, text, icons and flow lines. Background opacity changes the fill only. Existing dashboards keep their current appearance without a configuration migration.
+
+- Expand one of the three sensor groups to choose a sensor, or select **Edit** to set group defaults. Individual settings override group settings, which override card defaults. Use ↺ to restore the inherited or built-in value.
+- Use the colour picker or a hex value. Numeric rules use the first matching inclusive range of the raw sensor reading, before grid inversion. Empty limits are open.
+- The four device illustrations can use MDI icons, local paths under `/local/` or uploaded PNG, JPEG, GIF, SVG and WebP files up to 4 MB. A custom battery image replaces its integrated display. Prefer local paths for large files.
+- Keep icon scales between 75% and 125%. Text offsets and custom font sizes can overlap on the fixed diagram. Check the preview after changing them.
+
 ## Configuration
 
 Copy `ecopulse-card.js` to Home Assistant's `/config/www/` folder and add **`/local/ecopulse-card.js`** as a dashboard JavaScript resource (or add `direhawks/ecopulse` as a custom HACS repository in the Dashboard category and install EcoPulse). Then add a card of type `custom:ecopulse-card`. Select sensors and language in the visual editor.
