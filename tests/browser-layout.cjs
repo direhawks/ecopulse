@@ -129,6 +129,17 @@ try{
   ok(paint('[data-reading="gridPower"]').fill==="rgb(121, 199, 255)","Rule override");
   menu("back");menu("panel:entity");
   ok(editor.shadowRoot.querySelector("ha-entity-picker").value==="sensor.grid","Sensor mapping");
+  menu("back");menu("panel:icon");change("styles.gridPower.icon","mdi:transmission-tower");
+  el.setConfig(next);
+  ok(live.querySelector('[data-icon="grid"] ha-icon').getAttribute("icon")==="mdi:transmission-tower","Custom icon");
+  menu("back");menu("back");menu("scope:all");menu("panel:background");
+  const slider=editor.shadowRoot.querySelector('[data-range="appearance.panel_opacity"]');
+  slider.value="43";slider.dispatchEvent(new Event("input"));
+  el.setConfig(next);
+  ok(paint(".panel-bg").fillOpacity==="0.43" && paint(".stage").opacity==="1","Independent panel fill");
+  slider.dispatchEvent(new Event("change"));
+  menu("back");menu("panel:copy");menu("clear");
+  ok(!next.appearance && !next.icon_scale && next.styles.gridPower.icon,"Global reset erased an override");
   editor.remove();
   // User's reference layout, with more vertical space and independent scaling.
   // DOM bounds are used instead of markup-only assertions to catch collisions.

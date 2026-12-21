@@ -268,9 +268,10 @@
       if(custom) css(".stage "+selector,"fill:"+custom);
       if(alpha!=null) css(".stage "+selector,"fill-opacity:"+bounded(alpha,100)/100);
     }
-    if(hex(s.solar_heading)) css(".stat-head.solar","color:"+s.solar_heading);
-    if(hex(s.grid_heading)) css(".stat-head.grid","color:"+s.grid_heading);
-    if(s.heading_size!=null) css(".stat-head","font-size:"+bounded(s.heading_size,10,6,36)+"px");
+    const stats=c.styles?.stats || {};
+    if(hex(stats.solar_heading)) css(".stat-head.solar","color:"+stats.solar_heading);
+    if(hex(stats.grid_heading)) css(".stat-head.grid","color:"+stats.grid_heading);
+    if(stats.heading_size!=null) css(".stat-head","font-size:"+bounded(stats.heading_size,10,6,36)+"px");
     if(s.shadow===false) css("ha-card","box-shadow:none");
     if(s.min_height!=null) css("ha-card","min-height:"+bounded(s.min_height,0,0,1200)+"px");
     if(s.panel_radius!=null) {
@@ -309,7 +310,11 @@
         if(!node) continue;
         const color=hex(kind==="value" && rule?.color)||hex(s[kind+"_color"]);
         if(color) node.style[group==="stats"?"color":"fill"]=color;
-        if(s[kind+"_size"]!=null) node.style.fontSize=bounded(s[kind+"_size"],14,6,36)+"px";
+        if(s[kind+"_size"]!=null) {
+          node.style.fontSize=bounded(s[kind+"_size"],14,6,36)+"px";
+          if(key==="batteryLevel") node.setAttribute("data-fit-width","58");
+          if(group==="power") node.setAttribute("data-fit-width",key==="solarPower"?"124":"156");
+        }
         if(s.text_opacity!=null) node.style.opacity=bounded(s.text_opacity,100)/100;
         if(kind==="label" && typeof s.name==="string" && s.name.trim()) {
           node.textContent=s.name;
@@ -782,6 +787,7 @@
             button("scope:"+id,icon("tune-variant")+"<span>"+tr("Redigér","Edit")+"</span>","",`aria-label="${tr("Redigér","Edit")} ${t[k]}"`)+
             "</div>"+(open?'<div class="leaves">'+items+'</div>':"")+"</div>";
         }).join("")+"</div>";
+      const hasLabel=scope!=="batteryLevel" && scope!=="gridStatus";
       const hasIcon=all || scope==="power" || !!device[scope];
       const menu=()=>back(home)+`<div class="identity">${icon(all?"card-outline":field?"gauge":"layers-outline")}<div><small>${all?"EcoPulse":field?t[groups[group]]:tr("Gruppe","Group")}</small><strong>${title}</strong></div></div>`+
         list(all?["card","surface"]:field?["entity",...(hasIcon?["icon"]:[])]:[])+
@@ -817,12 +823,12 @@
           case "background":return color(a+"panel_color",tr("Paneler","Panels"),"#11161b")+num(a+"panel_opacity",opacity,100,0,100)+color(a+"panel_border",tr("Kant","Border"),"#414a53")+
             [["price",t.price,"#11161b"],["details",t.accessorySensors,"#11161b"],["charge",t.chargeTime,"#13211d"],["discharge",t.dischargeTime,"#261b20"]].map(([key,title,d])=>
               "<h3>"+title+"</h3>"+color(a+key+"_color",tr("Baggrund","Background"),hex(c.appearance?.panel_color)||d)+num(a+key+"_opacity",opacity,c.appearance?.panel_opacity??100,0,100)).join("");
-          case "sizes":return (scope==="stats"?num(a+"heading_size",tr("Overskrift (px)","Heading (px)"),10,6,36):"")+(all?num("text_scale",t.textScale,100,75,125,5):"")+
+          case "sizes":return (scope==="stats"?num(prefix+"heading_size",tr("Overskrift (px)","Heading (px)"),10,6,36):"")+(all?num("text_scale",t.textScale,100,75,125,5):"")+
             num(prefix+"value_size",tr("Værdi (px)","Value (px)"),17,6,36)+
-            num(prefix+"label_size",tr("Sekundær tekst (px)","Secondary text (px)"),12,6,36)+
+            (hasLabel?num(prefix+"label_size",tr("Sekundær tekst (px)","Secondary text (px)"),12,6,36):"")+
             (hasIcon?num(all?"icon_scale":prefix+"icon_scale",t.iconScale,scalePercent(c.icon_scale),75,125,5):"")+
             `<small>${tr("↺ gendanner automatisk størrelse eller den nedarvede værdi.","↺ restores automatic sizing or the inherited value.")}</small>`;
-          case "colors":return (scope==="stats"?color(a+"solar_heading",t.solarProduction,"#d8b06d")+color(a+"grid_heading",t.gridConsumption,"#79c7ff"):"")+color(prefix+"value_color",tr("Værdi","Value"),"#e9eef4")+color(prefix+"label_color",tr("Sekundær tekst","Secondary text"),"#9ca6b2")+
+          case "colors":return (scope==="stats"?color(prefix+"solar_heading",t.solarProduction,"#d8b06d")+color(prefix+"grid_heading",t.gridConsumption,"#79c7ff"):"")+color(prefix+"value_color",tr("Værdi","Value"),"#e9eef4")+(hasLabel?color(prefix+"label_color",tr("Sekundær tekst","Secondary text"),"#9ca6b2"):"")+
             num(prefix+"text_opacity",tr("Tekst · ","Text · ")+opacity,100,0,100)+
             (hasIcon?color(prefix+"icon_color",tr("Ikon","Icon"),"#a2c2d7")+num(prefix+"icon_opacity",tr("Ikon · ","Icon · ")+opacity,100,0,100):"")+
             (hasIcon&&scope!=="batteryOutput"?color(prefix+"line_color",tr("Forbindelse","Connection"),"#69bfff"):"");
@@ -866,9 +872,6 @@
           case "paste":return this._change("styles."+scope,{...c.styles?.[scope],...this.clip});
           case "clear":{
             const {name}=c.styles?.[scope]||{};
-            if(scope==="stats" && c.appearance) {
-              for(const k of ["solar_heading","grid_heading","heading_size"]) delete c.appearance[k];
-            }
             if(all) {
               delete c.appearance;delete c.text_scale;delete c.icon_scale;
             }
@@ -876,7 +879,8 @@
           }
         }
         this.render();
-        root.querySelector(".back, .subtop")?.focus({preventScroll:true});
+        const focus=cmd==="fold" ? root.querySelector('[data-cmd="fold:'+arg+'"]') : root.querySelector(".back, .subtop");
+        focus?.focus({preventScroll:true});
       });
       each('input[type=file]',el=>el.onchange=async()=>{
         const file=el.files?.[0];
@@ -895,9 +899,15 @@
       });
       each("[data-range],[data-hex]",el=>{
         const target=root.querySelector('[data-input="'+(el.dataset.range||el.dataset.hex)+'"]');
-        el.oninput=()=>{if(el.type==="range"||hex(el.value))target.value=el.value;};
+        el.oninput=()=>{
+          if(el.type==="range"||hex(el.value)) target.value=el.value;
+          if(el.type==="range") this._change(el.dataset.range,Number(el.value),false);
+        };
         el.onchange=()=>{
           if(el.type!=="range"&&!hex(el.value)){el.value=target.value;return;}
+          if(el.type==="range" && getPath(this._config,el.dataset.range)===Number(el.value)){
+            this.render();return;
+          }
           target.value=el.value;target.onchange();
         };
       });
