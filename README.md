@@ -19,6 +19,8 @@
 
 ## Visual editor
 
+**Whole card size** provides live height and width sliders in pixels. Dragging width sets a fixed target capped by the available column. Automatic width keeps your height. The diagram and statistics scale together without stretching. Reset size restores automatic width, 460 px height and the original layout. Existing cards keep their layout until a slider is used.
+
 Open **Card and defaults** to edit the card surface, panel fills, margins, padding, corners, text, icons and flow lines. Background opacity changes the fill only. Existing dashboards keep their current appearance without a configuration migration.
 
 - Expand one of the three sensor groups to choose a sensor, or select **Edit** to set group defaults. Individual settings override group settings, which override card defaults. Use ↺ to restore the inherited or built-in value.

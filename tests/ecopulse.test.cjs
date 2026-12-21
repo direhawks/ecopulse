@@ -133,10 +133,10 @@ test("auto width tracks the parent column; numeric widths remain fixed",()=>{
   assert.match(render(Card,{...base,width:490},demo),/--ep-width:490px/);
   const editor=new Editor();editor.scope="all";editor.panel="card";editor.setConfig({...base,width:"auto",language:"en"});
   assert.match(editor.shadowRoot.innerHTML,/Automatic \(column width\)/);
-  assert.doesNotMatch(editor.shadowRoot.innerHTML,/data-input="width"/);
+  assert.match(editor.shadowRoot.innerHTML,/Auto · 430 px/);
   assert.match(editor.shadowRoot.innerHTML,/Invert grid sensor sign/);
   editor.setConfig({...base,width:490});
-  assert.match(editor.shadowRoot.innerHTML,/data-input="width" type="number" value="490"/);
+  assert.match(editor.shadowRoot.innerHTML,/data-dimension="width"[^>]+value="490"/);
 });
 
 test("reported live case: positive AC-input, zero solar and 207 W home",()=>{
