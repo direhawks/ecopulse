@@ -218,3 +218,24 @@ test("All tracks stay visible while only active flows animate on live updates", 
     if (value === -6) assert.match(html,/data-flow="grid"/);
   }
 });
+
+test("3D artwork and animated paths are opt-in and independent",()=>{
+  const {Card}=setup();
+  assert.equal(render(Card,base,demo),render(Card,{...base,theme:"dark"},demo));
+  assert.doesNotMatch(render(Card,base,demo),/class="ep-effect"|data:image\/webp/);
+  const effects=["Laser","LED-strip","Neonrør","Kometer","Datapakker","Plasma","Togskinner","Morse","Lyskæde","Fotonstråler"];
+  for (const effect of effects) {
+    const config={...base,appearance:{effect}};
+    const html=render(Card,config,demo);
+    assert.equal((html.match(/class="ep-effect"/g)||[]).length,3,effect);
+    assert.match(html,/animation:travel/);
+    const idle=render(Card,config,{"sensor.pv":"unknown","sensor.grid":-5,"sensor.home":0});
+    assert.doesNotMatch(idle,/data-flow=/);
+    assert.equal((idle.match(/class="flow-track"/g)||[]).length,3);
+  }
+  const styles={gridPower:{track_color:"#123456",dash_color:"#abcdef",effect:"Laser"}};
+  const exportFlow=render(Card,{...base,styles},{...demo,"sensor.grid":-214});
+  assert.match(exportFlow,/stroke="#123456"/);
+  assert.match(exportFlow,/M406.7 181H76.3[^>]+stroke="#abcdef"/);
+  assert.doesNotMatch(render(Card,{...base,styles:{gridPower:{effect:"invalid",dash_color:"bad-colour"}}},demo),/bad-colour|class="ep-effect"/);
+});
