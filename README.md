@@ -19,6 +19,8 @@
 
 ## 3D themes and power paths
 
+**Card and defaults → Power paths → Corner radius** adjusts all three bends. Choose 0 for sharp corners or 1–9 for rounded turns. The default of 5 matches v1.4.1. In YAML use `appearance.flow_radius`.
+
 The default dark card, light option and classic dashes remain unchanged. No migration is required.
 
 - **Card and defaults → Card settings → Theme** offers Ionstation, Dampværk, Isfjord, Kyoto, Miami 2086, Skovly, Månebase, Højspænding, Solsorbet and Blodmåne. The 40 rendered WebP icons are bundled with the card. Custom icons still take priority.

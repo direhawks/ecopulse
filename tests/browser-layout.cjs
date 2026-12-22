@@ -163,6 +163,22 @@ try{
   menu("back");menu("panel:copy");menu("clear");
   ok(!next.appearance && !next.icon_scale && next.styles.gridPower.icon,"Global reset erased an override");
   menu("back");menu("panel:flow");
+  const corner=editor.shadowRoot.querySelector('[data-range="appearance.flow_radius"]');
+  ok(corner.value==="5","Missing default path radius");
+  for(const radius of [0,9,3]){
+    corner.value=String(radius);
+    corner.dispatchEvent(new Event("input"));
+    el.setConfig(next);
+    ok(next.appearance.flow_radius===radius,"Radius not saved");
+    for(const id of ["solar","house"]){
+      const path=live.querySelector('[data-line="'+id+'"] .flow-track');
+      ok((path.getAttribute("d").match(/A/g)||[]).length===(radius?(id==="solar"?2:1):0),"Corner count");
+      ok(Math.abs(path.getPointAtLength(path.getTotalLength()).x-(id==="solar"?455:260))<0.01,"Endpoint moved");
+    }
+  }
+  corner.dispatchEvent(new Event("change"));
+  menu("reset:appearance.flow_radius");
+  ok(next.appearance.flow_radius==null,"Radius reset failed");
   change("appearance.effect","Laser");
   change("styles.solarPower.effect","Neonrør");
   change("styles.gridPower.effect","LED-strip");

@@ -540,11 +540,15 @@ function beam(d,k,c,speed){
     const batteryLeft = decimal(455 - (model?37:46) * batteryScale);
     const batteryTop = decimal(200 - (model?39:45) * batteryScale);
     const houseRoof = decimal(308 - (model?19:26) * houseScale);
-    // Five-unit quarter circles leave straight legs even at 125% battery scale.
-    const lineSolar = "M260 123V129A5 5 0 0 0 265 134H450A5 5 0 0 1 455 139V" + decimal(batteryTop + 1);
+    // Keep both solar legs straight even at the largest icon and corner sizes.
+    const radius = Math.round(bounded(c.appearance?.flow_radius,5,0,9));
+    const solarEnd = decimal(batteryTop + 1);
+    const y = Math.min(134, decimal(solarEnd - radius - 0.5));
+    const turn = (sweep,x,y) => radius ? `A${radius} ${radius} 0 0 ${sweep} ${x} ${y}` : "";
+    const lineSolar = `M260 123V${decimal(y-radius)}${turn(0,260+radius,y)}H${455-radius}${turn(1,455,decimal(y+radius))}V${solarEnd}`;
     const lineGrid = "M" + gridStart + " 181H" + batteryLeft;
     const reverseGrid = "M" + batteryLeft + " 181H" + gridStart;
-    const lineHome = "M" + batteryLeft + " 222H265A5 5 0 0 0 260 227V" + houseRoof;
+    const lineHome = `M${batteryLeft} 222H${260+radius}${turn(0,260,222+radius)}V${houseRoof}`;
     const batteryNum = validSoc !== null ? nf(validSoc, lang, validSoc % 1 ? 1 : 0) + "%" : "–";
     const logo = c.show_logo === false ? "" : '<text x="38" y="20" text-anchor="middle" fill="#e1e9ed" font-size="9" font-style="italic" font-weight="800" letter-spacing=".15">ECOFLOW</text>';
     const solarTxt = powerText(solar, lang);
@@ -1045,7 +1049,8 @@ function beam(d,k,c,speed){
             (embeddedIcon(val(prefix+"icon"))?tr("Eget billede valgt","Custom image selected"):text(prefix+"icon",tr("Ikon eller lokal billedsti","Icon or local image path"),"mdi:solar-power"))+
             `<small>mdi:… · /local/… (PNG, JPG, GIF, SVG, WebP)</small>`+
             (scope==="batteryOutput"?`<small>${tr("Et eget ikon erstatter også batteriets display.","A custom icon also replaces the battery display.")}</small>`:"")+reset(prefix+"icon");
-          case "flow":return select(a+"effect",tr("Fælles effekt","Shared effect"),c.appearance?.effect||"classic",{classic:tr("Klassisk","Classic"),...effectLabels})+Object.keys(lineKeys).map(key=>{
+          case "flow":return num(a+"flow_radius",tr("Hjørneafrunding","Corner radius"),5,0,9)+
+            select(a+"effect",tr("Fælles effekt","Shared effect"),c.appearance?.effect||"classic",{classic:tr("Klassisk","Classic"),...effectLabels})+Object.keys(lineKeys).map(key=>{
             const [base,dash]=linePaint(c,key), path="styles."+key+".";
             const titles={solarPower:tr("Solceller → batteri","Solar → battery"),gridPower:tr("Elnet ↔ batteri","Grid ↔ battery"),housePower:tr("Batteri → hus","Battery → home")};
             return "<h3>"+titles[key]+"</h3>"+select(path+"effect",tr("Effekt","Effect"),getPath(c,path)??"",{"":tr("Følg fælles effekt","Use shared effect"),classic:tr("Klassisk","Classic"),...effectLabels})+color(path+"track_color",tr("Grundlinje","Track"),base)+color(path+"dash_color",tr("Animerede streger","Moving dashes"),dash);
