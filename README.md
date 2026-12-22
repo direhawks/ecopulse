@@ -17,6 +17,14 @@
 - Tap or keyboard-activate any configured sensor (including battery level, power, timers and each energy statistic) to open the native Home Assistant more-info dialog.
 - Dark/light appearance, reduced-motion support, optional flow animation.
 
+## 3D themes and power paths
+
+The default dark card, light option and classic dashes remain unchanged. No migration is required.
+
+- **Card and defaults → Card settings → Theme** offers Ionstation, Dampværk, Isfjord, Kyoto, Miami 2086, Skovly, Månebase, Højspænding, Solsorbet and Blodmåne. The 40 rendered WebP icons are bundled with the card. Custom icons still take priority.
+- **Card and defaults → Power paths** lets you select a shared effect or override solar, grid and home separately. Each has a track colour and an activity colour. Reset a colour to follow the theme. Only the base track remains at 5 W or below and when readings are unavailable.
+- The effects are Laser, LED-strip, Neonrør, Kometer, Datapakker, Plasma, Togskinner, Morse, Lyskæde and Fotonstråler. Theme changes preserve these choices.
+
 ## Visual editor
 
 **Whole card size** provides live height and width sliders in pixels. Dragging width sets a fixed target capped by the available column. Automatic width keeps your height. The diagram and statistics scale together without stretching. Reset size restores automatic width, 460 px height and the original layout. Existing cards keep their layout until a slider is used.

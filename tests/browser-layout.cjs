@@ -162,6 +162,27 @@ try{
   slider.dispatchEvent(new Event("change"));
   menu("back");menu("panel:copy");menu("clear");
   ok(!next.appearance && !next.icon_scale && next.styles.gridPower.icon,"Global reset erased an override");
+  menu("back");menu("panel:flow");
+  change("appearance.effect","Laser");
+  change("styles.solarPower.effect","Neonrør");
+  change("styles.gridPower.effect","LED-strip");
+  change("styles.housePower.dash_color","#fe6789");
+  menu("back");menu("panel:card");
+  for(const name of ["ion","steam","ice","kyoto","miami","forest","moon","voltage","sorbet","eclipse"]){
+    change("theme",name);
+    ok(next.theme===name && next.styles.gridPower.effect==="LED-strip","Theme lost path setting");
+    el.setConfig({...next,styles:{...next.styles,gridPower:{effect:"LED-strip"}}});
+    update({pv:335,grid:80,home:400,soc:63});
+    const images=live.querySelectorAll("[data-icon] image");
+    ok(images.length===4 && [...images].every(im=>im.getAttribute("href").startsWith("data:image/webp;base64,")),"Missing 3D icons "+name);
+    const path=live.querySelector('[data-flow="grid"]');
+    ok(live.querySelectorAll(".ep-effect").length===3 && path.querySelectorAll("path").length===4,"Missing animated tracks");
+    ok(live.querySelector('[data-flow="home"] [stroke="#fe6789"]'),"Theme replaced dash colour");
+    update({pv:0,soc:68,home:395});
+    ok(live.querySelector('[data-reading="batteryLevel"]').textContent==="68%","Battery reading stale");
+    ok(live.querySelector('[data-flow="grid"]')===path && !live.querySelector('[data-flow="solar"]'),"Flow interruption");
+    ok(live.querySelectorAll(".flow-track").length===3,"Missing idle track");
+  }
   editor.remove();
   // User's reference layout, with more vertical space and independent scaling.
   // DOM bounds are used instead of markup-only assertions to catch collisions.
