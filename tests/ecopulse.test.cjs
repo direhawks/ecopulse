@@ -244,7 +244,7 @@ test("House and solar use identical quarter turns for tracks and all animated la
   const {Card}=setup();
   for(const effect of ["classic","Laser","LED-strip","Neonrør","Kometer","Datapakker","Plasma","Togskinner","Morse","Lyskæde","Fotonstråler"]){
     const html=render(Card,{...base,appearance:{effect}},demo);
-    for(const [id,d] of [["house","M406.7 222H265A5 5 0 0 0 260 227V279.4"],["solar","M260 123V132A5 5 0 0 0 265 137H450A5 5 0 0 1 455 142V153.75"]]){
+    for(const [id,d] of [["house","M406.7 222H265A5 5 0 0 0 260 227V279.4"],["solar","M260 123V129A5 5 0 0 0 265 134H450A5 5 0 0 1 455 139V153.75"]]){
       const group=html.split('<g data-line="'+id+'">')[1].split('</g>')[0];
       const paths=[...group.matchAll(/ d="([^"]+)"/g)];
       assert.ok(paths.length>=2,effect);
