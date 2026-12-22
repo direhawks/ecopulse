@@ -4,3 +4,16 @@ node_modules/
 coverage/
 .tmp/
 dist/
+.env
+.env.*
+secrets.yaml
+secrets.yml
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+__pycache__/
+test-results/
+playwright-report/
