@@ -252,3 +252,24 @@ test("House and solar use identical quarter turns for tracks and all animated la
     }
   }
 });
+
+test("Path radius is independent of panel corners, clamped and safe at maximum battery size",()=>{
+  const {Card}=setup();
+  for(const [input,r] of [[-1,0],[0,0],[3,3],[9,9],[99,9],["invalid",5]]){
+    const html=render(Card,{...base,icon_scale:125,appearance:{radius:32,flow_radius:input,effect:"Kometer"}},demo);
+    for(const id of ["solar","house"]){
+      const group=html.split('<g data-line="'+id+'">')[1].split('</g>')[0];
+      const paths=[...group.matchAll(/ d="([^"]+)"/g)].map(m=>m[1]);
+      assert.ok(paths.length>1 && paths.every(d=>d===paths[0]));
+      const d=paths[0];
+      if(!r) assert.equal(d,id==="solar"?"M260 123V134H455V142.05":"M394.74 222H260V272.12");
+      else {
+        assert.equal(d.split("A"+r+" "+r+" ").length-1,id==="solar"?2:1);
+        if(id==="solar"){
+          const [start,end]=[...d.matchAll(/V([0-9.]+)/g)].map(m=>Number(m[1]));
+          assert.ok(start>123 && end>start+2*r);
+        }
+      }
+    }
+  }
+});
