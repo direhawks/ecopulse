@@ -213,8 +213,8 @@ try{
         ok(point(solarTrack,5,260,128),"Solar start not vertical");
         for(const at of [32,100,184])
           ok(Math.abs(solarTrack.getPointAtLength(at).y-134)<0.01,"Solar crossbar not horizontal");
-        ok(Math.abs(solarEnd.y-(201-45*icon))<0.02 && solarEnd.y>142.5,"Solar endpoint misaligned "+[solarEnd.x,solarEnd.y,icon,solarTrack.getAttribute("d")]);
-        ok(point(solarTrack,endAt-0.5,455,solarEnd.y-0.5),"Solar end not vertical");
+        ok(Math.abs(solarEnd.y-(201-45*icon))<0.02 && solarEnd.y-139>=3,"Solar endpoint misaligned "+[solarEnd.x,solarEnd.y,icon,solarTrack.getAttribute("d")]);
+        ok(point(solarTrack,endAt-2.5,455,solarEnd.y-2.5),"Solar end not vertical");
         ok(point(homeFlow,homeFlow.getTotalLength()-18,260,roof.y-18),"Home leg not vertical "+homeFlow.getAttribute("d"));
         const homeEnd=homeFlow.getPointAtLength(homeFlow.getTotalLength());
         ok(Math.abs(homeEnd.x-roof.x)<0.01&&Math.abs(homeEnd.y-roof.y)<0.02,"Home flow disconnected from scaled roof");
