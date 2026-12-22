@@ -49,6 +49,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write
+      pull-requests: read
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -76,3 +77,24 @@ jobs:
             jq -e '(.isDraft or .isPrerelease | not) and ([.assets[].name] == ["ecopulse-card.js"])'
           gh release download "$tag" --pattern ecopulse-card.js --dir verify
           cmp ecopulse-card.js verify/ecopulse-card.js
+      - name: Remove unchanged branches from merged pull requests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          gh api --paginate "$repo/pulls?state=open&per_page=100" |
+            jq -r '.[] | .base.ref, .head.ref' > "$RUNNER_TEMP/active"
+          gh api "$repo/pulls?base=main&state=closed&per_page=100" |
+            jq -r --arg repo "$GITHUB_REPOSITORY" '.[] | select(.merged_at and .head.repo.full_name == $repo) | [.head.ref,.head.sha] | @tsv' > "$RUNNER_TEMP/merged"
+          gh api --paginate "$repo/branches?per_page=100" |
+            jq -r '.[] | select(.protected == false) | [.name,.commit.sha] | @tsv' > "$RUNNER_TEMP/branches"
+          git init -q --bare "$RUNNER_TEMP/cleanup.git"
+          cd "$RUNNER_TEMP/cleanup.git"
+          while IFS=$'\t' read -r branch sha; do
+            [[ "$branch" =~ ^(feature|docs|maintenance)/[a-zA-Z0-9._-]+$ ]] || continue
+            grep -Fxq -- "$branch" "$RUNNER_TEMP/active" && continue
+            grep -Fxq -- "$branch"$'\t'"$sha" "$RUNNER_TEMP/merged" || continue
+            ref="refs/heads/$branch"
+            git -c credential.helper='!gh auth git-credential' push --force-with-lease="$ref:$sha" "https://github.com/$GITHUB_REPOSITORY.git" ":$ref"
+          done < "$RUNNER_TEMP/branches"
