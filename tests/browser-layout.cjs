@@ -205,6 +205,12 @@ try{
         ok(separated(q('[data-icon="house"]'),q('[data-timer="discharge"]')),"House overlaps discharge timer");
         const house=r.querySelector('[data-icon="house"]'), homeFlow=r.querySelector('[data-flow="home"]');
         const roof=new DOMPoint(0,-23).matrixTransform(house.transform.baseVal.consolidate().matrix);
+        const solarTrack=r.querySelector('[data-line="solar"] .flow-track');
+        const point=(path,at,x,y)=>{const p=path.getPointAtLength(at);return Math.hypot(p.x-x,p.y-y)<0.04;};
+        const arc=5*Math.PI/2;
+        ok(point(solarTrack,5,260,128) && point(solarTrack,9+arc+80,345,137) &&
+          point(solarTrack,9+2*arc+185+0.5,455,142.5),"Solar turns not tangent");
+        ok(point(homeFlow,homeFlow.getTotalLength()-18,260,roof.y-18),"Home leg not vertical");
         const homeEnd=homeFlow.getPointAtLength(homeFlow.getTotalLength());
         ok(Math.abs(homeEnd.x-roof.x)<0.01&&Math.abs(homeEnd.y-roof.y)<0.02,"Home flow disconnected from scaled roof");
         ok(separated(q('[data-icon="battery"]'),q('[data-label="output-value"]')),"Battery overlaps output value");

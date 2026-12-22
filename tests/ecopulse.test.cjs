@@ -150,7 +150,7 @@ test("reported live case: positive AC-input, zero solar and 207 W home",()=>{
   assert.match(render(Card,{...base,language:"en"},demo),/>Backup reserve<\/text>/);
   assert.match(html,/data-label="grid-value"[^>]*>214 /);
   assert.match(html,/data-flow="grid"[^>]+d="M76.3 181H406.7"/);
-  assert.match(html,/data-flow="home"[^>]+d="M406.7 222H280Q260 222 260 279.4"/);
+  assert.match(html,/data-flow="home"[^>]+d="M406.7 222H265A5 5 0 0 0 260 227V279.4"/);
   assert.doesNotMatch(html,/data-flow="solar"/);
   // Respect an explicitly configured export-positive sensor.
   conf.entities.grid.invert_state_values=false;
@@ -238,4 +238,17 @@ test("3D artwork and animated paths are opt-in and independent",()=>{
   assert.match(exportFlow,/stroke="#123456"/);
   assert.match(exportFlow,/M406.7 181H76.3[^>]+stroke="#abcdef"/);
   assert.doesNotMatch(render(Card,{...base,styles:{gridPower:{effect:"invalid",dash_color:"bad-colour"}}},demo),/bad-colour|class="ep-effect"/);
+});
+
+test("House and solar use identical quarter turns for tracks and all animated layers",()=>{
+  const {Card}=setup();
+  for(const effect of ["classic","Laser","LED-strip","Neonrør","Kometer","Datapakker","Plasma","Togskinner","Morse","Lyskæde","Fotonstråler"]){
+    const html=render(Card,{...base,appearance:{effect}},demo);
+    for(const [id,d] of [["house","M406.7 222H265A5 5 0 0 0 260 227V279.4"],["solar","M260 123V132A5 5 0 0 0 265 137H450A5 5 0 0 1 455 142V153.75"]]){
+      const group=html.split('<g data-line="'+id+'">')[1].split('</g>')[0];
+      const paths=[...group.matchAll(/ d="([^"]+)"/g)];
+      assert.ok(paths.length>=2,effect);
+      for(const path of paths) assert.equal(path[1],d,effect);
+    }
+  }
 });
