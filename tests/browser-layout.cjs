@@ -205,6 +205,17 @@ try{
         ok(separated(q('[data-icon="house"]'),q('[data-timer="discharge"]')),"House overlaps discharge timer");
         const house=r.querySelector('[data-icon="house"]'), homeFlow=r.querySelector('[data-flow="home"]');
         const roof=new DOMPoint(0,-23).matrixTransform(house.transform.baseVal.consolidate().matrix);
+        const solarTrack=r.querySelector('[data-line="solar"] .flow-track');
+        const point=(path,at,x,y)=>{const p=path.getPointAtLength(at);return Math.hypot(p.x-x,p.y-y)<0.04;};
+        // Sample straight legs from their own ends, independent of browser arc-length approximation.
+        const endAt=solarTrack.getTotalLength();
+        const solarEnd=solarTrack.getPointAtLength(endAt);
+        ok(point(solarTrack,5,260,128),"Solar start not vertical");
+        for(const at of [32,100,184])
+          ok(Math.abs(solarTrack.getPointAtLength(at).y-134)<0.01,"Solar crossbar not horizontal");
+        ok(Math.abs(solarEnd.y-(201-45*icon))<0.02 && solarEnd.y-139>=3,"Solar endpoint misaligned "+[solarEnd.x,solarEnd.y,icon,solarTrack.getAttribute("d")]);
+        ok(point(solarTrack,endAt-2.5,455,solarEnd.y-2.5),"Solar end not vertical");
+        ok(point(homeFlow,homeFlow.getTotalLength()-18,260,roof.y-18),"Home leg not vertical "+homeFlow.getAttribute("d"));
         const homeEnd=homeFlow.getPointAtLength(homeFlow.getTotalLength());
         ok(Math.abs(homeEnd.x-roof.x)<0.01&&Math.abs(homeEnd.y-roof.y)<0.02,"Home flow disconnected from scaled roof");
         ok(separated(q('[data-icon="battery"]'),q('[data-label="output-value"]')),"Battery overlaps output value");

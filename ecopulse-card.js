@@ -540,10 +540,11 @@ function beam(d,k,c,speed){
     const batteryLeft = decimal(455 - (model?37:46) * batteryScale);
     const batteryTop = decimal(200 - (model?39:45) * batteryScale);
     const houseRoof = decimal(308 - (model?19:26) * houseScale);
-    const lineSolar = "M260 123V130Q260 137 270 137H455V" + decimal(batteryTop + 1);
+    // Five-unit quarter circles leave straight legs even at 125% battery scale.
+    const lineSolar = "M260 123V129A5 5 0 0 0 265 134H450A5 5 0 0 1 455 139V" + decimal(batteryTop + 1);
     const lineGrid = "M" + gridStart + " 181H" + batteryLeft;
     const reverseGrid = "M" + batteryLeft + " 181H" + gridStart;
-    const lineHome = "M" + batteryLeft + " 222H280Q260 222 260 " + houseRoof;
+    const lineHome = "M" + batteryLeft + " 222H265A5 5 0 0 0 260 227V" + houseRoof;
     const batteryNum = validSoc !== null ? nf(validSoc, lang, validSoc % 1 ? 1 : 0) + "%" : "–";
     const logo = c.show_logo === false ? "" : '<text x="38" y="20" text-anchor="middle" fill="#e1e9ed" font-size="9" font-style="italic" font-weight="800" letter-spacing=".15">ECOFLOW</text>';
     const solarTxt = powerText(solar, lang);
