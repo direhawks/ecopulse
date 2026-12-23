@@ -156,6 +156,11 @@
     ".scaled-body{display:flex;flex-direction:column;flex:1 1 0;min-height:0;gap:inherit;container:ecopulse / inline-size}",
     ".scaled-body .stage-wrap{min-height:0}",
     ".stage-wrap{flex:1 1 0;min-height:min(200px,42cqw);min-width:0;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;overflow:hidden;}",
+    // Identical view boxes keep flow edges aligned under zoom and letterboxing.
+    ".stage-wrap>.stage{grid-area:1/1;min-width:0}",
+    ".ep-devices{z-index:1}",
+    ".ep-lines{pointer-events:none;contain:paint}",
+    "@media(prefers-reduced-motion:no-preference){ha-card:not(.no-motion) .ep-lines:has([data-flow]){will-change:transform}}",
     ".stage{font-family:system-ui,sans-serif;width:100%;height:100%;min-height:0;max-height:100%;display:block;overflow:hidden;}",
     ".muted{fill:var(--ep-muted);font-family:system-ui,sans-serif;font-size:calc(12px * var(--ep-text-scale));letter-spacing:.15px;}",
     ".value{fill:var(--ep-fg);font-family:system-ui,sans-serif;font-weight:650;font-size:calc(20px * var(--ep-text-scale));}.home-value{font-size:calc(24px * var(--ep-text-scale));}.detail-value{fill:var(--ep-fg);font-family:system-ui,sans-serif;font-weight:650;font-size:calc(17px * var(--ep-text-scale));}",
@@ -583,9 +588,11 @@ function beam(d,k,c,speed){
       '<path d="M19-4 44 18M31-8 57 13M13 8 57-5M21 18 65 5" stroke="#91a5b8" stroke-width=".8" fill="none"/>',
       '<path d="M25 24v11m27-19v11" stroke="#8c959f" stroke-width="3"/></g>',
       '<text x="260" y="117" text-anchor="middle" class="muted" data-caption="solarPower">', escapeHtml(t.solar.toUpperCase()), '</text>',
+      '</svg><svg class="stage ep-lines" viewBox="0 0 520 422" preserveAspectRatio="xMidYMid meet" aria-hidden="true">',
       '<g data-line="solar">', flowPath("solar", lineSolar, solar, linePaint(c,"solarPower")), '</g>',
       '<g data-line="grid">', flowPath("grid", lineGrid, Math.abs(grid), linePaint(c,"gridPower"), grid > 0 ? reverseGrid : lineGrid), '</g>',
       '<g data-line="house">', flowPath("home", lineHome, house, linePaint(c,"housePower")), '</g>',
+      '</svg><svg class="stage ep-devices" viewBox="0 0 520 422" preserveAspectRatio="xMidYMid meet">',
       '<g data-icon="grid" transform="translate(45 181) scale(' + gridScale + ') translate(-15 -26)" filter="url(#epShadow)" stroke="#a2c2d7" stroke-width="2.7" fill="none" stroke-linejoin="round">',
       '<path d="M15 0 0 52M15 0l15 52M-3 15h36M-7 29h44M5 29l20 16M25 29 5 45M2 45h26"/></g>',
       '<text data-label="grid-value" x="8" y="253" font-size="25" fill="var(--ep-grid)" font-weight="650" data-reading="gridPower">', gridTxt,
@@ -765,7 +772,7 @@ function beam(d,k,c,speed){
       });
       const snapshot = JSON.stringify(relevant);
       if (snapshot === this._lastSnapshot) return;
-      const live = this._lastSnapshot && this.shadowRoot.querySelector?.(".stage");
+      const live = this._lastSnapshot && this.shadowRoot.querySelector?.(".stage-wrap");
       this._lastSnapshot = snapshot;
       if (live) {
         // With unchanged configuration each SVG child has a fixed slot.
@@ -773,13 +780,18 @@ function beam(d,k,c,speed){
         const template = document.createElement("template");
         template.innerHTML = svgView(c, this._hass, lang) + statsPanel(c, this._hass, lang);
         decorate(template.content,c,this._hass);
-        const next = template.content.firstElementChild;
+        const layers = template.content.querySelectorAll("svg.stage");
         const values = template.content.querySelectorAll(".stat-value");
         const current = this.shadowRoot.querySelectorAll(".stat-value");
-        if (live.childElementCount === next.childElementCount && current.length === values.length) {
-          Array.from(next.children).forEach((node, i) => {
-            const previous = live.children[i];
-            if (!previous.isEqualNode(node)) previous.replaceWith(node);
+        if (live.childElementCount === layers.length && current.length === values.length &&
+            [...layers].every((layer,i)=>layer.childElementCount===live.children[i].childElementCount)) {
+          // A reading must never replace a sibling layer or restart an unrelated flow.
+          layers.forEach((layer,i)=>{
+            const mounted=live.children[i];
+            [...layer.children].forEach((node,j)=>{
+              const previous=mounted.children[j];
+              if(!previous.isEqualNode(node))previous.replaceWith(node);
+            });
           });
           values.forEach((value, i) => {
             if (!current[i].isEqualNode(value)) current[i].replaceWith(value);
