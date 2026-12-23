@@ -29,11 +29,21 @@ function dimensions(width,height,manual=false,lang="da",stats=cfg.statistics,ext
   ok(Math.abs(card.getBoundingClientRect().width-width)<1,"Incorrect card width: "+width);
   ok(Math.abs(card.getBoundingClientRect().height-height)<1,"Incorrect card height: "+height);
   ok(m && m.a>0 && Math.abs(m.a-m.d)<0.001,"Distorted or hidden artwork");
-  return {root,card,stage,scale:m.a};
+  const layers=root.querySelectorAll(".stage-wrap > svg.stage");
+  ok(layers.length===3 && layers[1].classList.contains("ep-lines"),"Missing isolated flow layer");
+  for(const layer of layers){
+    const t=layer.getScreenCTM();
+    ok(["a","d","e","f"].every(k=>Math.abs(t[k]-m[k])<.001),"Misaligned SVG layers");
+  }
+  return {root,card,stage:root.querySelector(".stage-wrap"),scale:m.a};
 }
 try{
   let d=dimensions(490,320);
   const gridPath=d.root.querySelector('[data-flow="grid"]');
+  const lineLayer=gridPath.ownerSVGElement;
+  ok(getComputedStyle(d.root.querySelector(".ep-devices")).zIndex==="1","Flows may obscure foreground devices");
+  ok(lineLayer.classList.contains("ep-lines") && !lineLayer.querySelector("text,image,[data-entity]"),"Moving layer contains static artwork");
+  ok(getComputedStyle(lineLayer).pointerEvents==="none","Flow layer intercepts sensor actions");
   const animation=gridPath.getAnimations()[0];
   for (const [key,time] of [["charge","01:24"],["discharge","02:29"],["charge","00:59"]]) {
     el.hass={states:{...el.hass.states,["sensor."+key]:{state:time}}};
