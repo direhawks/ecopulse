@@ -189,6 +189,43 @@ try{
   corner.dispatchEvent(new Event("change"));
   menu("reset:appearance.flow_radius");
   ok(next.appearance.flow_radius==null,"Radius reset failed");
+  // Drive the real renderer through the public ThemePulse clock contract.
+  let tick=null,subscriptions=0;
+  const setRate=rate=>{
+    el.pulseFrameClock={rate,subscribe(fn,max){
+      ok(max===120 && !tick,"Duplicate or uncapped flow clock");
+      tick=fn;subscriptions++;
+      return ()=>{tick=null};
+    }};
+    el.dispatchEvent(new Event("pulse-clock-change"));
+  };
+  setRate(15);
+  for(const name of ["Nordlys","Ravglas","Iskrystal","Signal","Silkebånd","Perler","Kredsløb","Ekko","Lysbro","Stjernestøv"]){
+    const option=editor.shadowRoot.querySelector('[data-input="appearance.effect"] option[value="'+name+'"]');
+    ok(option && option.textContent===name,"Missing unnumbered effect "+name);
+    change("appearance.effect",name);
+    update({pv:335,grid:-80,home:400});
+    el.setConfig(next);
+    const canvases=[...live.querySelectorAll("canvas[data-kind]")];
+    ok(canvases.length===3 && !!tick,"Expected a shared clock for "+name);
+    const snapshots=()=>canvases.map(c=>{
+      const pixels=c.getContext("2d").getImageData(0,0,c.width,c.height).data;
+      ok(pixels.some(v=>v>0),"Empty strip "+name);
+      return c.toDataURL();
+    });
+    const before=snapshots();
+    tick(performance.now()+1000/15);
+    ok(snapshots().every((s,i)=>s!==before[i]),"Frozen pattern "+name);
+    const count=subscriptions;
+    update({pv:324,home:402});
+    ok(subscriptions===count && live.querySelector("canvas[data-kind]")===canvases[0],"Reading restarted "+name);
+  }
+  setRate(0);ok(!tick,"Static flow still running");
+  setRate(120);ok(!!tick,"High refresh clock missing");
+  update({pv:0,grid:0,home:0});
+  ok(!tick && !live.querySelector("canvas[data-kind]") && live.querySelectorAll(".flow-track").length===3,"Idle flow leak");
+  delete el.pulseFrameClock;
+  el.dispatchEvent(new Event("pulse-clock-change"));
   change("appearance.effect","Laser");
   change("styles.solarPower.effect","Neonrør");
   change("styles.gridPower.effect","LED-strip");
