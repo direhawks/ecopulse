@@ -273,3 +273,14 @@ test("Path radius is independent of panel corners, clamped and safe at maximum b
     }
   }
 });
+
+test("lightweight patterns follow the existing power threshold and per-line colour",()=>{
+  const {Card}=setup();
+  for(const effect of ["Nordlys","Ravglas","Iskrystal","Signal","Silkebånd","Perler","Kredsløb","Ekko","Lysbro","Stjernestøv"]){
+    const config={...base,styles:{gridPower:{effect,dash_color:"#abcdef"}}};
+    const html=render(Card,config,demo);
+    assert.ok(html.includes('data-kind="'+effect+'" data-ink="#abcdef"'));
+    assert.equal((html.match(/<canvas /g)||[]).length,1);
+    assert.doesNotMatch(render(Card,config,{...demo,"sensor.grid":5}),/<canvas /);
+  }
+});

@@ -26,6 +26,8 @@ The default dark card, light option and classic dashes remain unchanged. No migr
 - **Card and defaults → Card settings → Theme** offers Ionstation, Dampværk, Isfjord, Kyoto, Miami 2086, Skovly, Månebase, Højspænding, Solsorbet and Blodmåne. The 40 rendered WebP icons are bundled with the card. Custom icons still take priority.
 - **Card and defaults → Power paths** lets you select a shared effect or override solar, grid and home separately. Each has a track colour and an activity colour. Reset a colour to follow the theme. Only the base track remains at 5 W or below and when readings are unavailable.
 - The effects are Laser, LED-strip, Neonrør, Kometer, Datapakker, Plasma, Togskinner, Morse, Lyskæde and Fotonstråler. Theme changes preserve these choices.
+- Ten additional effects use reusable patterns: Nordlys, Ravglas, Iskrystal, Signal, Silkebånd, Perler, Kredsløb, Ekko, Lysbro and Stjernestøv. Classic remains the default. Choose a pattern under **Power paths** or set it per connection.
+- In ThemePulse 1.6.5 or later, choose **Ydeevne → Brugerdefineret → EcoPulse** for a per-browser limit up to 120 FPS. Try 15 or 30 FPS on a tablet. The display and browser determine the actual frame rate. The patterns share a clock, keep their travel speed at lower rates and stop when hidden or idle.
 
 ## Visual editor
 
